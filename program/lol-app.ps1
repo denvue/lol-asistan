@@ -10,7 +10,8 @@ param(
     [switch]$MotorYok,       # test: asistanı ve oyun içi paneli başlatma
     [switch]$Tepside,        # Windows açılışında: pencereyi açmadan tepside başla
     [switch]$CanliOrnek,     # test: Canlı sayfasında son seçim dosyasını eski de olsa göster
-    [string]$OyunOrnek = ''  # test: oyun verisini bu JSON dosyasından oku (Live Client Data biçimi)
+    [string]$OyunOrnek = '', # test: oyun verisini bu JSON dosyasından oku (Live Client Data biçimi)
+    [string]$ProfilOrnek = '' # test: istemci kapalıyken profili ve maç arşivini bu klasörden oku (me.json, ranked.json, history.json, arsiv\)
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Web.Extensions, System.Windows.Forms, System.Drawing
@@ -261,6 +262,18 @@ function Get-LivePhase { if ($OyunOrnek) { 'InProgress' } elseif ($CanliOrnek) {
 function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; $ui.Toast.Visibility = 'Visible'; $st.ToastUntil = (Get-Date).AddSeconds($Sec) }
 
 . (Join-Path $AppDir 'sayfalar.ps1')
+. (Join-Path $AppDir 'koc.ps1')
+# Maç arşivi diskteyse istemci kapalıyken de koç kartı görünsün
+foreach ($kv in @(@('Arsiv', 'index.json'), @('Lp', 'lp.json'))) {
+    $f = Join-Path $DataDir (Join-Path 'arsiv' $kv[1])
+    if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $st[$kv[0]] = @($x) } catch { } }
+}
+if ($ProfilOrnek) {
+    $rj = { param($n) $f = Join-Path $ProfilOrnek $n; if (Test-Path $f) { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; , $x } else { $null } }
+    $hx = & $rj 'history.json'; $ax = & $rj 'arsiv\index.json'; $lx = & $rj 'arsiv\lp.json'
+    $st.Profile = @{ Me = (& $rj 'me.json'); Rank = (& $rj 'ranked.json'); Hist = @{ games = @{ games = @($hx) } } }
+    $st.Arsiv = @($ax); $st.Lp = @($lx)
+}
 
 function Show-Page([string]$Name) {
     foreach ($p in 'PageHome', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
@@ -336,12 +349,18 @@ function Start-Profile {
     Start-Bg {
         param($Root, $Cred)
         . (Join-Path $Root 'lcu-common.ps1')
-        $o = @{ Me = $null; Rank = $null; Hist = $null }
+        $o = @{ Me = $null; Rank = $null; Hist = $null; Arsiv = $null; Lp = $null }
         try { $o.Me = Invoke-Lcu $Cred 'GET' '/lol-summoner/v1/current-summoner' } catch { }
         try { $o.Rank = Invoke-Lcu $Cred 'GET' '/lol-ranked/v1/current-ranked-stats' } catch { }
         try { $o.Hist = Invoke-Lcu $Cred 'GET' '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19' } catch { }
+        # Maç arşivi: yeni maçları diske yaz, sonra koç kartları için index'i oku
+        try { & (Join-Path $Root 'lol-arsiv.ps1') *> $null } catch { }
+        foreach ($kv in @(@('Arsiv', 'index.json'), @('Lp', 'lp.json'))) {
+            $f = Join-Path $Root (Join-Path 'data\arsiv' $kv[1])
+            if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $o[$kv[0]] = @($x) } catch { } }
+        }
         $o
-    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; if ($st.Page -eq 'PageHome') { Render-Home } }
+    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome') { Render-Home } }
 }
 
 # --- Data Dragon: sürüm, Türkçe isimler, simgeler ----------------------------------------------------

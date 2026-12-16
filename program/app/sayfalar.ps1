@@ -312,6 +312,7 @@ function Render-Home {
     $grad.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString('#141820')), 0.6))
     $hc.Background = $grad
     [void](Add-Kid $b $hc)
+    Add-KocCards $b $P
 
     # İki sütun: son maçlar | asistan + etkinlik
     $cols = New-Grid @('3*', '2*')

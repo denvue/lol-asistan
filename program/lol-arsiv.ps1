@@ -49,7 +49,20 @@ function Get-MacOlcu($Game, $Timeline, [string]$Puuid) {
         $frames[$Fi].participantFrames.PSObject.Properties | ForEach-Object { $_.Value } | Where-Object { [int]$_.participantId -eq $myId } | Select-Object -First 1
     }
     $f10 = Get-MyFrame 10
-    $kills = @($frames | ForEach-Object { $_.events } | Where-Object { $_ -and $_.type -eq 'CHAMPION_KILL' })
+    $allEv = @($frames | ForEach-Object { $_.events } | Where-Object { $_ })
+    $kills = @($allEv | Where-Object { $_.type -eq 'CHAMPION_KILL' })
+    # Rakibin aldigi buyuk hedefler (ejder, baron, herald...): oncesindeki 60 sn icindeki olum "hedef oncesi" sayilir
+    $hedefler = @($allEv | Where-Object { $_.type -eq 'ELITE_MONSTER_KILL' -and $team.ContainsKey([int]$_.killerId) -and $team[[int]$_.killerId] -ne $myTeam } | ForEach-Object { [long]$_.timestamp })
+    # Harita bolgesi (yaklasik): mavi us sol altta (0,0), kirmizi us sag ustte; nehir x+y ~ 14800 cizgisinde
+    function Get-Bolge([int]$X, [int]$Y) {
+        $s = $X + $Y; $kendiYari = if ($myTeam -eq 100) { $s -lt 14800 } else { $s -gt 14800 }
+        if ($s -lt 5500 -or $s -gt 24300) { return $(if ($kendiYari) { 'kendiUs' } else { 'rakipUs' }) }
+        if ($X -lt 2300 -or $Y -gt 12600) { return 'ust' }
+        if ($Y -lt 2300 -or $X -gt 12600) { return 'alt' }
+        if ([Math]::Abs($X - $Y) -lt 1400) { return 'orta' }
+        if ([Math]::Abs($s - 14800) -lt 1300) { return 'nehir' }
+        if ($kendiYari) { 'kendiOrman' } else { 'rakipOrman' }
+    }
     $myKillTimes = @($kills | Where-Object { [int]$_.killerId -eq $myId } | ForEach-Object { [long]$_.timestamp })
     $olumler = @(); $prev = -1; $zincir = 0
     foreach ($d in @($kills | Where-Object { [int]$_.victimId -eq $myId } | Sort-Object timestamp)) {
@@ -62,6 +75,8 @@ function Get-MacOlcu($Game, $Timeline, [string]$Puuid) {
             dk = [Math]::Round($m, 1); x = [int]$d.position.x; y = [int]$d.position.y
             oldurenler = 1 + @($d.assistingParticipantIds).Count
             oldurmeSonrasi = $afterKill; zincir = $isZincir
+            bolge = (Get-Bolge ([int]$d.position.x) ([int]$d.position.y))
+            hedefOncesi = [bool]($hedefler | Where-Object { $_ -ge $ts -and ($_ - $ts) -le 60000 })
             takimAltin = $(if ($null -eq $diff) { 0 } else { [int]$diff })
         }
         $prev = $ts
@@ -84,6 +99,7 @@ function Get-MacOlcu($Game, $Timeline, [string]$Puuid) {
         olumGec = @($olumler | Where-Object { $_.dk -ge 20 }).Count
         olumZincir = $zincir
         olumTeke = @($olumler | Where-Object { $_.oldurenler -eq 1 }).Count
+        olumHedefOncesi = @($olumler | Where-Object { $_.hedefOncesi }).Count
         olumler = $olumler; takim = $takim
     }
 }
@@ -98,12 +114,12 @@ if ($Yeniden) {
     }
     Write-JsonFile $IndexFile @($rows | Sort-Object { $_.zaman })
     Write-ArsivLog "Index yeniden hesaplandi: $($rows.Count) mac."
-    exit 0
+    return
 }
 
 # --- Istemciden cek --------------------------------------------------------------------------------
 $cred = Get-LcuCredentials
-if (-not $cred) { Write-ArsivLog 'Istemci acik degil.'; exit 1 }
+if (-not $cred) { Write-ArsivLog 'Istemci acik degil.'; return }
 $meS = Invoke-Lcu $cred 'GET' '/lol-summoner/v1/current-summoner'
 $puuid = [string]$meS.puuid
 
