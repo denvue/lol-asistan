@@ -261,114 +261,7 @@ function Get-MainRole {
     if ($sel -and $sel['myLane']) { return [string]$sel['myLane'] }
     'jungle'
 }
-function Render-Home {
-    $b = $ui.HomeBody; $b.Children.Clear()
-    $P = $st.Profile
-    # Profil kartı
-    $hero = New-Grid @('Auto', '*', 'Auto')
-    if ($P -and $P.Me) {
-        $me = $P.Me
-        $ic = New-Icon (Get-ImgSrc 'profileicon' ([string]$me.profileIconId)) 78 '39' '' -Margin '0,0,20,0'
-        $ic.BorderBrush = Get-Br $C.Gold; $ic.BorderThickness = '2'
-        [void](Add-Cell $hero $ic 0)
-        $nm = New-Stack 'Vertical'; $nm.VerticalAlignment = 'Center'
-        $line = New-Stack 'Horizontal'
-        [void](Add-Kid $line (New-T ([string]$me.gameName) 26 $C.Text 'Bold'))
-        [void](Add-Kid $line (New-T " #$($me.tagLine)" 18 $C.Muted 'Normal' '2,6,0,0'))
-        [void](Add-Kid $nm $line)
-        $chips = New-Stack 'Horizontal' '0,8,0,0'
-        [void](Add-Kid $chips (New-Chip "Seviye $($me.summonerLevel)" '#1A1F29' $C.Sub))
-        [void](Add-Kid $chips (New-Chip "Ana rol: $($LaneTr[(Get-MainRole)])" '#0D2C2B' $C.Accent))
-        [void](Add-Kid $nm $chips)
-        [void](Add-Cell $hero $nm 1)
-        # Dereceli
-        $q = $null
-        if ($P.Rank) { if ($P.Rank.queueMap) { $q = $P.Rank.queueMap.RANKED_SOLO_5x5 }; if (-not $q) { $q = @($P.Rank.queues | Where-Object { $_.queueType -eq 'RANKED_SOLO_5x5' })[0] } }
-        $rk = New-Stack 'Vertical'; $rk.VerticalAlignment = 'Center'; $rk.HorizontalAlignment = 'Right'
-        if ($q -and $q.tier -and [string]$q.tier -notin 'NONE', '') {
-            $tier = [string]$q.tier
-            $rc = if ($TierRankColor.ContainsKey($tier)) { $TierRankColor[$tier] } else { $C.Text }
-            $div = if ($tier -in 'MASTER', 'GRANDMASTER', 'CHALLENGER') { '' } else { " $($q.division)" }
-            $t1 = New-T "$($TierTr[$tier])$div" 22 $rc 'Bold'; $t1.HorizontalAlignment = 'Right'; [void](Add-Kid $rk $t1)
-            $w = [int]$q.wins; $l = [int]$q.losses; $wr = if ($w + $l) { 100.0 * $w / ($w + $l) } else { 0 }
-            $t2 = New-T ("{0} LP · {1}G {2}M · {3}" -f $q.leaguePoints, $w, $l, (Format-Pct $wr 0)) 12.5 $C.Sub 'Normal' '0,4,0,0'; $t2.HorizontalAlignment = 'Right'; [void](Add-Kid $rk $t2)
-            $t3 = New-T 'Dereceli Tek/Çift' 11.5 $C.Muted 'Normal' '0,3,0,0'; $t3.HorizontalAlignment = 'Right'; [void](Add-Kid $rk $t3)
-        } else { [void](Add-Kid $rk (New-T 'Dereceli: derecesiz' 13 $C.Sub)) }
-        [void](Add-Cell $hero $rk 2)
-    } else {
-        $logo = New-Icon (Join-Path $AppDir 'logo.png') 64 '32' -Margin '0,0,20,0'
-        [void](Add-Cell $hero $logo 0)
-        $nm = New-Stack 'Vertical'; $nm.VerticalAlignment = 'Center'
-        if ($st.Ok) { [void](Add-Kid $nm (New-T 'Profil yükleniyor...' 22 $C.Text 'Bold')) }
-        else {
-            [void](Add-Kid $nm (New-T 'League istemcisi kapalı' 22 $C.Text 'Bold'))
-            [void](Add-Kid $nm (New-Wrap 'League''i açınca profilin, derecen ve son maçların burada görünür. Asistan arka planda bekliyor; maç bulununca kendisi kabul eder.' 13 $C.Sub '0,6,0,0'))
-        }
-        [void](Add-Cell $hero $nm 1)
-    }
-    $hc = New-Card $hero '0,0,0,18' '24'
-    $grad = New-Object Windows.Media.LinearGradientBrush; $grad.StartPoint = '0,0'; $grad.EndPoint = '1,1'
-    $grad.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString('#17252B')), 0))
-    $grad.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString('#141820')), 0.6))
-    $hc.Background = $grad
-    [void](Add-Kid $b $hc)
-    Add-KocCards $b $P
-
-    # İki sütun: son maçlar | asistan + etkinlik
-    $cols = New-Grid @('3*', '2*')
-    $left = New-Stack 'Vertical' '0,0,16,0'; $right = New-Stack 'Vertical'
-    [void](Add-Cell $cols $left 0); [void](Add-Cell $cols $right 1)
-    $mc = New-Stack 'Vertical'
-    [void](Add-Kid $mc (New-Head 'Son Maçlar' 'Bu hesabın son oyunları'))
-    $games = @()
-    if ($P -and $P.Hist) { $games = @($P.Hist.games.games | Sort-Object { [long]$_.gameCreation } -Descending | Select-Object -First 8) }
-    if (-not $games.Count) { [void](Add-Kid $mc (New-T $(if ($st.Ok) { 'Maç geçmişi yükleniyor...' } else { 'İstemci açılınca görünür.' }) 12.5 $C.Muted)) }
-    foreach ($g in $games) { [void](Add-Kid $mc (New-MatchRow $g)) }
-    [void](Add-Kid $left (New-Card $mc))
-
-    $ac = New-Stack 'Vertical'
-    [void](Add-Kid $ac (New-Head 'Asistan' 'Hızlı aç/kapa; hepsi Ayarlar''da'))
-    foreach ($k in @(@('autoAccept', 'Otomatik kabul', 'Maç bulununca kabul eder'), @('autoRunes', 'Otomatik rün', 'Kilitleyince rün sayfasını kurar'), @('itemSets', 'Eşya seti', 'Mağazaya maça göre set yazar'), @('selectCard', 'Seçim kartı', 'İstemcinin üstünde öneri kartı'))) {
-        [void](Add-Kid $ac (New-ToggleRow $k[0] $k[1] $k[2] -Compact))
-    }
-    [void](Add-Kid $right (New-Card $ac))
-    $ec = New-Stack 'Vertical'
-    [void](Add-Kid $ec (New-Head 'Etkinlik' 'Asistanın son yaptıkları'))
-    $log = @(Get-EngineLog 7)
-    if (-not $log.Count) { [void](Add-Kid $ec (New-T 'Henüz bir şey yok.' 12.5 $C.Muted)) }
-    foreach ($ln in ($log | Select-Object -Last 7)) {
-        $m = [regex]::Match($ln, '^\[(\d\d:\d\d):\d\d\] (.*)$')
-        $row = New-Grid @('Auto', '*') '0,0,0,8'
-        [void](Add-Cell $row (New-T $m.Groups[1].Value 11.5 $C.Muted 'Normal' '0,0,10,0') 0)
-        $tx = New-Wrap $m.Groups[2].Value 12 $(if ($m.Groups[2].Value -match 'KABUL|kuruldu') { $C.Win } else { $C.Sub }); [void](Add-Cell $row $tx 1)
-        [void](Add-Kid $ec $row)
-    }
-    [void](Add-Kid $right (New-Card $ec))
-    [void](Add-Kid $b $cols)
-
-    # Rolünde öne çıkanlar
-    if ($Meta) {
-        $role = Get-MainRole
-        $sc = New-Stack 'Vertical'
-        [void](Add-Kid $sc (New-Head "Bu yama öne çıkanlar · $($LaneTr[$role])" "Yama $($Meta['patch']) · Emerald+ kazanma ve seçilme oranına göre"))
-        $wp = New-Object Windows.Controls.Primitives.UniformGrid; $wp.Columns = 8; $wp.Rows = 1
-        foreach ($r in @(Get-TierList $role | Select-Object -First 8)) {
-            $tile = New-Object Windows.Controls.Border; $tile.CornerRadius = '12'; $tile.Padding = '10,12'; $tile.Margin = '0,0,10,0'; $tile.Tag = @{ Cid = $r.Cid; Lane = $role }
-            Set-Hover $tile '#181D26' '#202634'
-            $ts = New-Stack 'Vertical'
-            $ci = New-ChampIcon $r.Cid 56 '12'; $ci.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $ci)
-            $tn = New-T (Get-CName $r.Cid) 12.5 $C.Text 'SemiBold' '0,8,0,0'; $tn.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $tn)
-            $tl = New-Stack 'Horizontal' '0,6,0,0'; $tl.HorizontalAlignment = 'Center'
-            [void](Add-Kid $tl (New-TierBadge $r.Tier 30 11.5)); [void](Add-Kid $tl (New-T (Format-Pct $r.Wr) 12 (Get-WrColor $r.Wr) 'SemiBold' '8,0,0,0'))
-            [void](Add-Kid $ts $tl)
-            $tile.Child = $ts
-            $tile.Add_MouseLeftButtonUp({ Open-Champ $this.Tag.Cid $this.Tag.Lane })
-            [void](Add-Kid $wp $tile)
-        }
-        [void](Add-Kid $sc $wp)
-        [void](Add-Kid $b (New-Card $sc))
-    }
-}
+# Render-Home artık koc.ps1'de (sade ana sayfa).
 function New-MatchRow($Game) {
     $p = $Game.participants[0]; $s = $p.stats
     $won = [bool]$s.win; $remake = [double]$Game.gameDuration -lt 300
@@ -1019,6 +912,20 @@ function Render-Settings {
     [void](Add-Kid $bg $st.UpdText)
     [void](Add-Kid $s4 $bg)
     [void](Add-Kid $b (New-Card $s4 '0,0,0,16' '24'))
+
+    # Etkinlik: asistanın günlüğü (ana sayfadan buraya taşındı)
+    $s6 = New-Stack 'Vertical'
+    [void](Add-Kid $s6 (New-Head 'Etkinlik' 'Asistanın son yaptıkları' '0,0,0,14'))
+    $log = @(Get-EngineLog 7)
+    if (-not $log.Count) { [void](Add-Kid $s6 (New-T 'Henüz bir şey yok.' 12.5 $C.Muted)) }
+    foreach ($ln in $log) {
+        $m = [regex]::Match($ln, '^\[(\d\d:\d\d):\d\d\] (.*)$')
+        $row = New-Grid @('Auto', '*') '0,0,0,8'
+        [void](Add-Cell $row (New-T $m.Groups[1].Value 11.5 $C.Muted 'Normal' '0,0,10,0') 0)
+        [void](Add-Cell $row (New-Wrap $m.Groups[2].Value 12 $(if ($m.Groups[2].Value -match 'KABUL|kuruldu') { $C.Win } else { $C.Sub })) 1)
+        [void](Add-Kid $s6 $row)
+    }
+    [void](Add-Kid $b (New-Card $s6 '0,0,0,16' '24'))
 
     $s5 = New-Stack 'Vertical'
     [void](Add-Kid $s5 (New-Head "LoL Asistan $AppVer" '' '0,0,0,10'))
