@@ -1,0 +1,53 @@
+﻿LoL ASİSTAN
+===========
+
+League of Legends için yardımcı program. Sadece Riot'un izin verdiği resmi arayüzleri
+kullanır (istemci ve oyunun kendi yerel veri servisi). Oyun dosyalarına ve belleğe dokunmaz,
+senin yerine şampiyon seçmez ya da kilitlemez.
+
+NE YAPAR
+- Maç bulununca otomatik kabul eder.
+- Şampiyon seçiminde, istemcinin üstündeki kartta:
+    * ban önerisi (seçim ekranı açılır açılmaz),
+    * senin rolün için en iyi şampiyonlar (rakiplere, takımına ve senin ustalığına göre).
+- Şampiyonu kilitleyince rün sayfasını ve eşya setini kurar ("Claude: ..." adıyla).
+- Oyunda:
+    * yükleme ekranında oyuncu analizi (sol üstte),
+    * mini haritanın üstünde "ŞİMDİ AL" eşya şeridi ve koridor koridor altın farkı,
+    * Tab'a basılı tutunca skor tablosunun yanında altın farkları,
+    * seviye atlayınca hangi yeteneği geliştireceğin (yetenek çubuğunun üstünde),
+    * ormancıysan mini haritada ilk tur rotası ve sonraki turlar.
+
+KURULUM
+1) Zip'e sağ tıkla > Özellikler > alttaki "Engellemeyi kaldır" kutusunu işaretle > Tamam.
+   (Bunu yapmazsan Windows her dosyada uyarı verebilir.)
+2) Zip'i bir klasöre çıkar (Tümünü ayıkla).
+3) Kur.bat'a çift tıkla. Yönetici izni gerekmez.
+   Windows "bilinmeyen yayıncı" uyarısı verirse "Ek bilgi" > "Yine de çalıştır".
+4) Masaüstünde "LoL Asistan" simgesi çıkar.
+
+KULLANIM
+- Masaüstündeki LoL Asistan'a çift tıkla. Uygulama açılır:
+    * Ana Sayfa: profilin, derecen, son maçların, bu yamanın öne çıkan şampiyonları,
+    * Canlı: seçimde ban/şampiyon önerileri ve kilitleyince rün, eşya, beceri planı;
+      oyunda koridor farkları ve eşya planı,
+    * Şampiyonlar: rol rol kademe listesi; şampiyona tıklayınca rün, eşya, beceri sırası
+      ve eşleşmeler. Üstteki kutudan şampiyon aranır,
+    * Ayarlar: her özellik tek tek açılıp kapanır.
+- Pencereyi kapatınca saatin yanındaki simgede çalışmaya devam eder (otomatik kabul ve
+  öneriler sürer). Tamamen kapatmak için o simgeye sağ tıkla > Çıkış.
+- Ayarlar'dan "Windows açılışında başlat" açılabilir.
+- Oyun içi panel için League ayarları > Video > Pencere Modu: "Kenarlıksız" olmalı.
+- Yetenek işareti ve Tab paneli League'in "Arayüz Ölçeği" 0 iken ölçüldü. Ölçek farklıysa
+  yaklaşık olarak ayarlanır, birkaç piksel kayabilir.
+
+VERİ GÜNCELLEME
+- İstatistikler yamaya özeldir. Yeni yama çıkınca program 3 gün bekler (ilk günlerde veri az),
+  sonra verileri arka planda kendisi indirir (15-25 dk) ve bitince yenilerini kullanır.
+- Elle güncellemek için: uygulamada Ayarlar > Verileri şimdi güncelle.
+
+KALDIRMA
+- Başlat menüsü > LoL Asistan > LoL Asistan'ı Kaldır.
+- League hesabındaki "Claude: ..." rün sayfaları ve eşya setleri istemciden elle silinebilir.
+
+İstatistik kaynağı: lolalytics.com (Emerald+ ve Master+ dereceli). Eşya bilgisi: Riot Data Dragon.

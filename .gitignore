@@ -1,0 +1,14 @@
+# Calisma sirasinda olusan kullanici verisi ve loglar
+*.log
+*.tmp
+program/data/*
+!program/data/builds.json
+!program/data/items.json
+!program/data/meta.json
+program/LoL Asistan.exe
+
+# Sistem / editor
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
