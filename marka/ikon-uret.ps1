@@ -1,7 +1,7 @@
-# Ascendo logosundan (marka\ascendo-logo.svg ile ayni iki yol) program\ikon.ico ve program\app\logo.png uretir.
+# Ascendo logosundan (marka\ascendo-logo.svg ile ayni iki yol) program\ascendo.ico ve program\app\logo.png uretir.
 # Kullanim: powershell -NoProfile -ExecutionPolicy Bypass -File marka\ikon-uret.ps1
 param(
-    [string]$Ico = (Join-Path $PSScriptRoot '..\program\ikon.ico'),
+    [string]$Ico = (Join-Path $PSScriptRoot '..\program\ascendo.ico'),
     [string]$Png = (Join-Path $PSScriptRoot '..\program\app\logo.png')
 )
 Add-Type -AssemblyName PresentationCore, WindowsBase

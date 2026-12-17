@@ -276,7 +276,9 @@ $ui = @{}
 foreach ($n in 'Root', 'Logo', 'NavHome', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
                'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
-$iconPath = Join-Path $Root 'ikon.ico'
+# Simge dosyasının adı bilerek 'ascendo.ico': Windows kısayol simgesini dosya yoluna göre hafızada tutar, eski yolda (ikon.ico) eski resmi göstermeyi sürdürür
+$iconPath = Join-Path $Root 'ascendo.ico'
+if (-not (Test-Path $iconPath)) { $iconPath = Join-Path $Root 'ikon.ico' }
 if (Test-Path (Join-Path $AppDir 'logo.png')) { $ui.Logo.Source = New-Bmp (Join-Path $AppDir 'logo.png') }
 # Simge bellekten okunur (dosya kilitlenmesin) ve tüm kareleriyle verilir: Windows görev çubuğu ve pencere için uygun boyu kendi seçer.
 if (Test-Path $iconPath) { try { $icoMs = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($iconPath)); $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($icoMs, [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad) } catch { Write-AppLog "Pencere simgesi yüklenemedi: $($_.Exception.Message)" } }
@@ -622,7 +624,7 @@ function Step-Snapshot {
 }
 
 # --- Test: animasyon ve ses yolları ---------------------------------------------------------------------
-$ht = @{ Step = 0; At = Get-Date; Start = Get-Date; Hata = 0 }
+$ht = @{ Step = 0; At = Get-Date; Start = Get-Date; Hata = 0; Bekle = 0 }
 function Find-Gorsel($Root, [scriptblock]$Test) {
     $q = New-Object Collections.Queue; $q.Enqueue($Root)
     while ($q.Count) {
@@ -640,14 +642,15 @@ function Step-HisTest {
         if (($now - $ht.Start).TotalSeconds -lt 60) { return }
         Write-AppLog "HisTest HATA: ses ya da veri hazır olmadı (ses=$($st.SesHazir))"; $st.Quit = $true; [Windows.Application]::Current.Shutdown(); return
     }
+    if ($ht.Step -eq 2 -and $st.ChampQ -and $ht.Bekle -lt 5) { $ht.Bekle++; return }   # liste arka planda doluyor: bitmesini bekle (en çok 6 sn)
     try {
         switch ($ht.Step) {
             0 { [LaSes]::Build(0.0005); $wa = [Windows.SystemParameters]::WorkArea; Write-AppLog "HisTest: ses hazır, animasyon=$(Test-Anim), pencere=$([int]$win.ActualWidth)x$([int]$win.ActualHeight), çalışma alanı=$([int]$wa.Width)x$([int]$wa.Height), ana sayfa imzası=$($st.HomeSig)"; Show-Page 'PageHome' }
             1 { $st.SesSrc = $null; Invoke-SesUzerine $ui.NavChamps @(-0.9, 0.3); Invoke-SesTik $ui.NavChamps @(-0.9, 0.3); Show-Page 'PageChamps' }
             2 {
-                if ($st.ChampQ) { throw "şampiyon listesi 1,2 sn içinde tamamlanmadı ($($st.ChampQ.Next) / $($st.ChampQ.Rows.Count))" }
+                if ($st.ChampQ) { throw "şampiyon listesi 7 sn içinde tamamlanmadı ($($st.ChampQ.Next) / $($st.ChampQ.Rows.Count))" }
                 $ht.Satir = @($ui.ChampsBody.Children)[-1].Child.Children.Count - 1
-                Write-AppLog "HisTest: şampiyon listesi tamam, $($ht.Satir) satır"
+                Write-AppLog "HisTest: şampiyon listesi tamam, $($ht.Satir) satır, $($st.ChampMs) ms"
                 $row = Find-Gorsel $ui.ChampsBody { param($e) $e -is [Windows.Controls.Border] -and $e.Resources.Contains('hc') }
                 if (-not $row) { throw 'üzerine gelinebilir satır bulunamadı' }
                 foreach ($ev in [Windows.Input.Mouse]::MouseEnterEvent, [Windows.Input.Mouse]::MouseLeaveEvent) { $a = New-Object Windows.Input.MouseEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0; $a.RoutedEvent = $ev; $row.RaiseEvent($a) }

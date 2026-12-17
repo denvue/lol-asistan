@@ -321,6 +321,7 @@ function Set-AyarFromUi($Cb) {
 # --- Şampiyonlar ---------------------------------------------------------------------------------------
 function Render-Champs {
     $b = $ui.ChampsBody; $b.Children.Clear()
+    $st.ChampSw = [Diagnostics.Stopwatch]::StartNew()
     if (-not $Meta) { [void](Add-Kid $b (New-PageTitle 'Şampiyonlar' 'İstatistik verisi yok: Ayarlar > Verileri güncelle')); return }
     if (-not $st.ChampsLane) { $st.ChampsLane = Get-MainRole }
     $lane = $st.ChampsLane
@@ -380,7 +381,7 @@ function Step-ChampRows {
         $son = [Math]::Min($q.Rows.Count, $q.Next + 3)
         for ($i = $q.Next; $i -lt $son; $i++) { [void](Add-Kid $q.List (New-ChampRow $q.Rows[$i] $q.Lane $q.Cols)) }
         $q.Next = $son
-        if ($son -ge $q.Rows.Count) { $st.ChampQ = $null; $champTimer.Stop() }
+        if ($son -ge $q.Rows.Count) { $st.ChampQ = $null; $champTimer.Stop(); $st.ChampMs = $st.ChampSw.ElapsedMilliseconds }
     } catch { $st.ChampQ = $null; $champTimer.Stop(); Write-AppLog "Şampiyon listesi tamamlanamadı: $($_.Exception.Message)" }
 }
 $champTimer = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background)

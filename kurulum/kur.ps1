@@ -47,7 +47,7 @@ function New-Kisayol([string]$Yol, [string]$Betik, [string]$Aciklama, [switch]$U
     $l.Arguments = if ($Uygulama) { "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$(Join-Path $Hedef $Betik)`"" } else { "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Hedef $Betik)`"" }
     if ($Uygulama) { $l.WindowStyle = 7 }   # simge durumunda başlasın: konsol penceresi görünmesin
     $l.WorkingDirectory = $Hedef
-    $l.IconLocation = "$(Join-Path $Hedef 'ikon.ico'),0"
+    $l.IconLocation = "$(Join-Path $Hedef 'ascendo.ico'),0"   # görev çubuğu simgeyi buradan alır (pencereden değil)
     $l.Description = $Aciklama
     $l.Save()
 }
