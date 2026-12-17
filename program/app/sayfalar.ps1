@@ -304,8 +304,8 @@ function New-ToggleRow([string]$Key, [string]$Title, [string]$Desc, [switch]$Com
     [void](Add-Cell $g $t 0)
     $cb = New-Object Windows.Controls.CheckBox; $cb.Style = $win.Resources['Switch']; $cb.VerticalAlignment = 'Center'; $cb.Tag = $Key
     $cb.IsChecked = [bool]$Ayar[$Key]
-    $cb.Add_Checked({ Set-AyarFromUi $this })
-    $cb.Add_Unchecked({ Set-AyarFromUi $this })
+    $cb.Add_Checked({ Start-Kay $this; Set-AyarFromUi $this })
+    $cb.Add_Unchecked({ Start-Kay $this; Set-AyarFromUi $this })
     [void](Add-Cell $g $cb 1)
     $g
 }

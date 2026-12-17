@@ -407,7 +407,7 @@ function Start-Profile {
             if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $o[$kv[0]] = @($x) } catch { } }
         }
         $o
-    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { if (-not $st.Profile) { $st.AnimNext = $true }; $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome') { Render-Home } }
+    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { if (-not $st.Profile) { $st.AnimNext = $true }; $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome' -and (Get-HomeSig) -ne $st.HomeSig) { Render-Home } }
 }
 
 # --- Data Dragon: sürüm, Türkçe isimler, simgeler ----------------------------------------------------
@@ -641,7 +641,7 @@ function Step-HisTest {
     }
     try {
         switch ($ht.Step) {
-            0 { [LaSes]::Build(0.0005); Write-AppLog "HisTest: ses hazır, animasyon=$(Test-Anim)"; Show-Page 'PageHome' }
+            0 { [LaSes]::Build(0.0005); $wa = [Windows.SystemParameters]::WorkArea; Write-AppLog "HisTest: ses hazır, animasyon=$(Test-Anim), pencere=$([int]$win.ActualWidth)x$([int]$win.ActualHeight), çalışma alanı=$([int]$wa.Width)x$([int]$wa.Height), ana sayfa imzası=$($st.HomeSig)"; Show-Page 'PageHome' }
             1 { $st.SesSrc = $null; Invoke-SesUzerine $ui.NavChamps @(-0.9, 0.3); Invoke-SesTik $ui.NavChamps @(-0.9, 0.3); Show-Page 'PageChamps' }
             2 {
                 $row = Find-Gorsel $ui.ChampsBody { param($e) $e -is [Windows.Controls.Border] -and $e.Resources.Contains('hc') }
@@ -654,10 +654,15 @@ function Step-HisTest {
                 $cb = Find-Gorsel $ui.SettingsBody { param($e) $e -is [Windows.Controls.CheckBox] }
                 if (-not $cb) { throw 'anahtar bulunamadı' }
                 Invoke-SesUzerine $cb @(0.8, 0.4); Invoke-SesTik $cb @(0.8, 0.4)
-                $t = New-Object Windows.Controls.CheckBox; $t.Style = $win.Resources['Switch']; [void]$ui.SettingsBody.Children.Add($t); $ht.Cb = $t
+                $t = New-Object Windows.Controls.CheckBox; $t.Style = $win.Resources['Switch']; $t.IsChecked = $true; $t.Add_Checked({ Start-Kay $this }); $t.Add_Unchecked({ Start-Kay $this }); [void]$ui.SettingsBody.Children.Add($t); $ht.Cb = $t
             }
-            4 { $ht.Cb.IsChecked = $true }
-            5 { $ht.Cb.IsChecked = $false; Show-Page 'PageLive' }
+            4 {   # açık gelen anahtar açılışta oynamamalı, tıklanınca oynamalı
+                $knob = $ht.Cb.Template.FindName('K', $ht.Cb); $once = $knob.RenderTransform.HasAnimatedProperties
+                $ht.Cb.IsChecked = $false; $sonra = $ht.Cb.Template.FindName('K', $ht.Cb).RenderTransform.HasAnimatedProperties
+                Write-AppLog "HisTest: anahtar açılışta oynuyor=$once, tıklanınca oynuyor=$sonra"
+                if ($once -or -not $sonra) { throw 'anahtar animasyonu beklenen gibi değil' }
+            }
+            5 { $ht.Cb.IsChecked = $true; Show-Page 'PageLive' }
             6 { Open-Champ 64 'jungle' }
             7 { Show-Page 'PageHome' }
             8 { Write-AppLog "HisTest tamam (hata: $($ht.Hata))"; $st.Quit = $true; if ($tray) { $tray.Visible = $false }; [Windows.Application]::Current.Shutdown() }
@@ -676,6 +681,12 @@ if ($DD.Ver) { Start-Prefetch }
 Start-Engines
 Start-Ses
 if ($Ayar.startWithWindows) { try { Set-Autostart $true } catch { } }
+# Pencere ekranın çalışma alanına sığsın: ölçekli ekranda (ör. 1080p, %125) 830 yükseklik üstten taşıyor, alttan görev çubuğunun altına giriyordu
+if (-not $Ekran) {
+    $wa = [Windows.SystemParameters]::WorkArea
+    $win.MinWidth = [Math]::Min($win.MinWidth, $wa.Width); $win.MinHeight = [Math]::Min($win.MinHeight, $wa.Height)
+    $win.Width = [Math]::Max($win.MinWidth, [Math]::Min($win.Width, $wa.Width - 32)); $win.Height = [Math]::Max($win.MinHeight, [Math]::Min($win.Height, $wa.Height - 32))
+}
 if ($Ekran) { New-Item -ItemType Directory -Force $Ekran | Out-Null; $win.WindowStartupLocation = 'Manual'; $win.Left = -4000; $win.Top = 0; $win.ShowActivated = $false }
 if ($HisTest) { $win.WindowStartupLocation = 'Manual'; $win.Left = -4000; $win.Top = 0; $win.ShowActivated = $false }
 if (-not $Tepside -or $Ekran) { $win.Show() }

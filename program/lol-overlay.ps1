@@ -66,10 +66,12 @@ function Write-OvlLog([string]$m) { Write-Host "[$(Get-Date -Format HH:mm:ss)] $
 function Read-JsonFile([string]$p) { [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) | ConvertFrom-Json }
 
 # --- Oyun ayarları: pencere modu ve mini harita boyutu --------------------------------------------
-$GameCfg = @{ WindowMode = -1; MinimapScale = 1.0; GlobalScale = 0.0; Path = '' }
+$GameCfg = @{ WindowMode = -1; MinimapScale = 1.0; GlobalScale = 0.0; Path = ''; Stamp = ''; Dirs = @() }
 function Read-GameCfg {
     try {
-        $dirs = @()
+        # Kurulum klasörü bir kez bulununca saklanır: süreç sorgusu yavaş (yaklaşık 0,3 sn) ve bu işlev 30 saniyede bir çalışır
+        $dirs = @($GameCfg.Dirs)
+        if (-not $dirs.Count) {
         foreach ($n in 'LeagueClientUx.exe', 'League of Legends.exe') {
             $pr = Get-CimInstance Win32_Process -Filter "name='$n'" -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($pr -and $pr.ExecutablePath) {
@@ -78,16 +80,37 @@ function Read-GameCfg {
                 $dirs += $d
             }
         }
+        $surectenGeldi = $dirs.Count -gt 0
         $dirs += 'C:\Riot Games\League of Legends', 'D:\Riot Games\League of Legends'
-        $cfgPath = $dirs | ForEach-Object { Join-Path $_ 'Config\game.cfg' } | Where-Object { Test-Path $_ } | Select-Object -First 1
-        if (-not $cfgPath) { return }
-        $GameCfg.Path = $cfgPath
-        $inv = [Globalization.CultureInfo]::InvariantCulture
-        foreach ($line in Get-Content $cfgPath) {
-            if ($line -match '^WindowMode=(\d+)') { $GameCfg.WindowMode = [int]$Matches[1] }
-            if ($line -match '^MinimapScale=([\d.]+)') { $GameCfg.MinimapScale = [double]::Parse($Matches[1], $inv) }
-            if ($line -match '^GlobalScale=([\d.]+)') { $GameCfg.GlobalScale = [double]::Parse($Matches[1], $inv) }
+        $dirs = @($dirs | Where-Object { $_ -and [IO.Directory]::Exists($_) } | Select-Object -Unique)   # olmayan sürücü hata yazdırmasın
+        if ($surectenGeldi) { $GameCfg.Dirs = $dirs }
         }
+        $cfgPath = $dirs | ForEach-Object { [IO.Path]::Combine($_, 'Config\game.cfg') } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+        $psPath = $dirs | ForEach-Object { [IO.Path]::Combine($_, 'Config\PersistedSettings.json') } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+        $stamp = (@($cfgPath, $psPath) | Where-Object { $_ } | ForEach-Object { "$_|" + [IO.File]::GetLastWriteTimeUtc($_).Ticks }) -join ';'
+        if (-not $stamp -or $stamp -eq $GameCfg.Stamp) { return }   # dosyalar değişmediyse yeniden okuma
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        $v = @{}
+        # Hesaba bağlı ayarlar (istemci bunları oyuna aktarır). game.cfg henüz yoksa ya da değer orada yoksa ölçekler buradan gelir.
+        if ($psPath) {
+            try {
+                $j = Get-Content -LiteralPath $psPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $gf = @($j.files | Where-Object { $_.name -eq 'Game.cfg' })[0]
+                $hud = @($gf.sections | Where-Object { $_.name -eq 'HUD' })[0]
+                foreach ($s in @($hud.settings)) { if ($s.name -in 'MinimapScale', 'GlobalScale') { $v[[string]$s.name] = [double]::Parse([string]$s.value, $inv) } }
+            } catch { }
+        }
+        # Oyunun kendi dosyası varsa o geçerlidir (pencere modu yalnızca orada yazar)
+        if ($cfgPath) {
+            $GameCfg.Path = $cfgPath
+            foreach ($line in [IO.File]::ReadAllLines($cfgPath)) {
+                if ($line -match '^WindowMode=(\d+)') { $GameCfg.WindowMode = [int]$Matches[1] }
+                if ($line -match '^MinimapScale=([\d.]+)') { $v['MinimapScale'] = [double]::Parse($Matches[1], $inv) }
+                if ($line -match '^GlobalScale=([\d.]+)') { $v['GlobalScale'] = [double]::Parse($Matches[1], $inv) }
+            }
+        }
+        foreach ($k in 'MinimapScale', 'GlobalScale') { if ($v.ContainsKey($k)) { $GameCfg[$k] = $v[$k] } }
+        $GameCfg.Stamp = $stamp
     } catch { }
 }
 Read-GameCfg
@@ -1013,5 +1036,5 @@ $app = New-Object Windows.Application
 $app.ShutdownMode = 'OnExplicitShutdown'
 $timer.Start(); $tabTimer.Start()
 $wm = switch ($GameCfg.WindowMode) { 0 { 'tam ekran (harita rotası görünmez!)' } 1 { 'pencereli' } 2 { 'kenarlıksız' } default { 'bilinmiyor' } }
-Write-OvlLog "Ascendo paneli hazır. Oyun pencere modu: $wm. Kapatmak için bu pencereyi kapat."
+Write-OvlLog "Ascendo paneli hazır. Oyun pencere modu: $wm, mini harita ölçeği $($GameCfg.MinimapScale), arayüz ölçeği $($GameCfg.GlobalScale). Kapatmak için bu pencereyi kapat."
 [void]$app.Run()

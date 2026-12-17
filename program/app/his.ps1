@@ -30,6 +30,17 @@ function Start-Dolum($El, [int]$DelayMs = 0, [int]$Ms = 800) {
     $El.RenderTransformOrigin = '0,0.5'; $El.RenderTransform = $sc
     $sc.BeginAnimation([Windows.Media.ScaleTransform]::ScaleXProperty, (New-GecisAnim 0 1 $Ms $DelayMs))
 }
+# Anahtar: tıklanınca topuz yeni yerine kayarak gider.
+function Start-Kay($Cb) {
+    if (-not (Test-Anim) -or -not $Cb.Template) { return }
+    $k = $Cb.Template.FindName('K', $Cb)
+    if (-not $k) { return }
+    $tt = New-Object Windows.Media.TranslateTransform
+    $k.RenderTransform = $tt
+    $a = New-Object Windows.Media.Animation.DoubleAnimation
+    $a.From = [double]$(if ($Cb.IsChecked) { -20 } else { 20 }); $a.To = [double]0; $a.Duration = New-Sure 180; $a.EasingFunction = $Ease
+    $tt.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $a)
+}
 # Renk geçişi: satırların üzerine gelince zemin yumuşakça açılır.
 function Start-Renk($El, [string]$Key, [int]$Ms) {
     $b = $El.Background
@@ -52,7 +63,7 @@ public static class LaSes {
     const uint SND_ASYNC = 0x0001, SND_NODEFAULT = 0x0002, SND_MEMORY = 0x0004;
     static IntPtr[] bank;
     public static volatile bool On = true;
-    static int lastHover, lastBig;
+    static int lastHover, lastBig, bigLen;
 
     static void Add(double[] b, double t0, double f, double amp, double att, double tau) {
         int s0 = (int)(t0 * SR);
@@ -126,7 +137,10 @@ public static class LaSes {
         IntPtr[] b = bank;
         if (!On || b == null || type < 0 || type >= Types) return;
         int now = Environment.TickCount;
-        if (type == 0) { if (unchecked(now - lastHover) < 55 || unchecked(now - lastBig) < 220) return; lastHover = now; } else lastBig = now;
+        // Tek ses kanali var: yeni ses eskisini keser. Uzerine gelme sesi, buyuk bir ses (tik, sayfa, anahtar) sonene kadar
+        // ve bir onceki uzerine gelme sesi duyulmaz olana kadar calmaz; boylece hicbir ses duyulur yerde kesilmez.
+        if (type == 0) { if (unchecked(now - lastHover) < 110 || unchecked(now - lastBig) < bigLen) return; lastHover = now; }
+        else { lastBig = now; bigLen = type == 1 ? 300 : type == 2 ? 500 : 420; }
         int pa = (int)Math.Round((Math.Max(-1, Math.Min(1, pan)) + 1) / 2 * (Pans - 1));
         int q = type == 0 ? (int)Math.Round((1 - Math.Max(0, Math.Min(1, y))) * (Pitches - 1)) : 0;
         try { PlaySound(b[(type * Pans + pa) * Pitches + q], IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); } catch { }

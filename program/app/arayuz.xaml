@@ -126,7 +126,7 @@
       </Setter>
     </Style>
 
-    <!-- Aç/kapa anahtarı: topuz kayarak yer değiştirir -->
+    <!-- Aç/kapa anahtarı. Topuzun kayması koddan başlar (his.ps1, Start-Kay): yalnızca tıklanınca oynar, sayfa açılırken değil -->
     <Style x:Key="Switch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
@@ -144,20 +144,6 @@
                 <Setter TargetName="T" Property="Background" Value="#D9B25A"/>
                 <Setter TargetName="K" Property="HorizontalAlignment" Value="Right"/>
                 <Setter TargetName="K" Property="Fill" Value="#18181B"/>
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="K" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-20" To="0" Duration="0:0:0.18"/>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="K" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="20" To="0" Duration="0:0:0.18"/>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="T" Property="Opacity" Value="0.4"/>

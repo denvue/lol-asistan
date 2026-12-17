@@ -317,9 +317,18 @@ function New-KocMaclar($K, [bool]$Anim) {
 }
 
 # ---- Ana sayfa: solda hedef ve alışkanlık, ortada durum kutuları, sağda maçlar ---------------------------------
+# Ana sayfada görünen verinin imzası: profil her dakika yenilenir, sayfa yalnızca bir şey değiştiyse yeniden çizilir
+function Get-HomeSig {
+    $D = Get-KocDerece $st.Profile
+    $a = @($st.Arsiv | Where-Object { $_ })
+    $son = if ($a.Count) { ($a | ForEach-Object { [long]$_.zaman } | Measure-Object -Maximum).Maximum } else { 0 }
+    $d = if ($D) { "$($D.Lig)|$($D.Kademe)|$($D.Lp)|$($D.G)|$($D.M)|$($D.EnLig)|$($D.EnKademe)|$($D.Canli)" } else { '-' }
+    "$d|$($a.Count)|$son|$([bool]$st.Ok)|$([bool]$st.Profile)"
+}
 function Render-Home {
     $b = $ui.HomeBody; $b.Children.Clear()
     $anim = [bool]$st.AnimNext; $st.AnimNext = $false
+    $st.HomeSig = Get-HomeSig
     $P = $st.Profile; $D = Get-KocDerece $P; $K = Get-KocAliskanliklar
     $hero = New-KocHedef $D $K $anim
     $mid = New-Object Windows.Controls.Grid
