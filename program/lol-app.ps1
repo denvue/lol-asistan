@@ -322,7 +322,7 @@ if ($ProfilOrnek) {
 
 function Show-Page([string]$Name) {
     foreach ($p in 'PageHome', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
-    $st.Page = $Name; $st.AnimNext = $true
+    $st.Page = $Name; $st.AnimNext = $true; $swPage = [Diagnostics.Stopwatch]::StartNew()
     $nav = @{ PageHome = 'NavHome'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
@@ -334,7 +334,8 @@ function Show-Page([string]$Name) {
         }
     } catch { Write-AppLog "$Name çizilemedi: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
     Update-ProfChip
-    if ($Name -ne 'PageHome') { Start-Giris $ui[$Name].Content 0 10 }
+    if ($HisTest) { Write-AppLog "HisTest: $Name çizimi $($swPage.ElapsedMilliseconds) ms" }
+    if ($Name -ne 'PageHome') { Start-Giris $ui[$Name].Content 0 8 170 }   # sayfa geçişi kısa: tıklama gecikmiş hissettirmesin
     $ui[$Name].ScrollToTop()
 }
 $ui.NavHome.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageHome' } })
@@ -407,7 +408,7 @@ function Start-Profile {
             if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $o[$kv[0]] = @($x) } catch { } }
         }
         $o
-    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { if (-not $st.Profile) { $st.AnimNext = $true }; $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome' -and (Get-HomeSig) -ne $st.HomeSig) { Render-Home } }
+    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome' -and (Get-HomeSig) -ne $st.HomeSig) { Render-Home } }
 }
 
 # --- Data Dragon: sürüm, Türkçe isimler, simgeler ----------------------------------------------------
@@ -644,6 +645,9 @@ function Step-HisTest {
             0 { [LaSes]::Build(0.0005); $wa = [Windows.SystemParameters]::WorkArea; Write-AppLog "HisTest: ses hazır, animasyon=$(Test-Anim), pencere=$([int]$win.ActualWidth)x$([int]$win.ActualHeight), çalışma alanı=$([int]$wa.Width)x$([int]$wa.Height), ana sayfa imzası=$($st.HomeSig)"; Show-Page 'PageHome' }
             1 { $st.SesSrc = $null; Invoke-SesUzerine $ui.NavChamps @(-0.9, 0.3); Invoke-SesTik $ui.NavChamps @(-0.9, 0.3); Show-Page 'PageChamps' }
             2 {
+                if ($st.ChampQ) { throw "şampiyon listesi 1,2 sn içinde tamamlanmadı ($($st.ChampQ.Next) / $($st.ChampQ.Rows.Count))" }
+                $ht.Satir = @($ui.ChampsBody.Children)[-1].Child.Children.Count - 1
+                Write-AppLog "HisTest: şampiyon listesi tamam, $($ht.Satir) satır"
                 $row = Find-Gorsel $ui.ChampsBody { param($e) $e -is [Windows.Controls.Border] -and $e.Resources.Contains('hc') }
                 if (-not $row) { throw 'üzerine gelinebilir satır bulunamadı' }
                 foreach ($ev in [Windows.Input.Mouse]::MouseEnterEvent, [Windows.Input.Mouse]::MouseLeaveEvent) { $a = New-Object Windows.Input.MouseEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0; $a.RoutedEvent = $ev; $row.RaiseEvent($a) }
@@ -663,8 +667,8 @@ function Step-HisTest {
                 if ($once -or -not $sonra) { throw 'anahtar animasyonu beklenen gibi değil' }
             }
             5 { $ht.Cb.IsChecked = $true; Show-Page 'PageLive' }
-            6 { Open-Champ 64 'jungle' }
-            7 { Show-Page 'PageHome' }
+            6 { $swc = [Diagnostics.Stopwatch]::StartNew(); Open-Champ 64 'jungle'; Write-AppLog "HisTest: şampiyon sayfası çizimi $($swc.ElapsedMilliseconds) ms, liste kuyruğu boş=$(-not $st.ChampQ)" }
+            7 { Show-Page 'PageChamps'; Show-Page 'PageSettings'; Show-Page 'PageHome' }   # ikinci açılış süreleri (resimler bellekte)
             8 { Write-AppLog "HisTest tamam (hata: $($ht.Hata))"; $st.Quit = $true; if ($tray) { $tray.Visible = $false }; [Windows.Application]::Current.Shutdown() }
         }
     } catch { $ht.Hata++; Write-AppLog "HisTest HATA adım $($ht.Step): $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }

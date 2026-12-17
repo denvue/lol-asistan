@@ -345,28 +345,47 @@ function Render-Champs {
     $i = 0
     foreach ($h in '#', 'Şampiyon', 'Kademe', 'Kazanma', 'Seçilme', 'Master+ oyun', 'Zorlandığı', '') { [void](Add-Cell $hd (New-T $h 11.5 $C.Muted 'SemiBold' '14,0,0,0') $i); $i++ }
     [void](Add-Kid $list $hd)
-    foreach ($r in $rows) {
-        $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Margin = '0,0,0,4'; $row.Padding = '0,7'; $row.Tag = @{ Cid = $r.Cid; Lane = $lane }
-        Set-Hover $row '#00000000' '#222226'
-        $g = New-Grid $cols
-        [void](Add-Cell $g (New-T ([string]$r.Rank) 13 $C.Muted 'SemiBold' '16,0,0,0') 0)
-        $nm = New-Stack 'Horizontal'
-        [void](Add-Kid $nm (New-ChampIcon $r.Cid 38 '9' '0,0,12,0')); [void](Add-Kid $nm (New-T (Get-CName $r.Cid) 14 $C.Text 'SemiBold'))
-        [void](Add-Cell $g $nm 1)
-        $tb = New-TierBadge $r.Tier 38 13; $tb.Margin = '14,0,0,0'; [void](Add-Cell $g $tb 2)
-        [void](Add-Cell $g (New-T (Format-Pct $r.Wr 2) 13.5 (Get-WrColor $r.Wr) 'SemiBold' '14,0,0,0') 3)
-        [void](Add-Cell $g (New-T (Format-Pct $r.Pr) 13 $C.Sub 'Normal' '14,0,0,0') 4)
-        [void](Add-Cell $g (New-T $(if ($r.N) { Format-N $r.N } else { '-' }) 13 $C.Sub 'Normal' '14,0,0,0') 5)
-        $cn = New-Stack 'Horizontal' '14,0,0,0'
-        foreach ($m in @(Get-Matchups $r.Cid $lane | Sort-Object Wr | Select-Object -First 3)) { [void](Add-Kid $cn (New-ChampIcon $m.Cid 26 '6' '0,0,5,0' "$(Get-CName $m.Cid): $(Format-Pct $m.Wr)")) }
-        [void](Add-Cell $g $cn 6)
-        [void](Add-Cell $g (New-Glyph 'E76C' 11 $C.Muted) 7)
-        $row.Child = $g
-        $row.Add_MouseLeftButtonUp({ Open-Champ $this.Tag.Cid $this.Tag.Lane })
-        [void](Add-Kid $list $row)
-    }
+    # Ekrana sığan satırlar hemen çizilir; gerisi pencere donmasın diye arka arkaya küçük parçalarla eklenir
+    $ilk = [Math]::Min($rows.Count, 12)
+    for ($i = 0; $i -lt $ilk; $i++) { [void](Add-Kid $list (New-ChampRow $rows[$i] $lane $cols)) }
     [void](Add-Kid $b (New-Card $list '0' '10,14'))
+    if ($rows.Count -gt $ilk) { $st.ChampQ = @{ Rows = $rows; Next = $ilk; List = $list; Lane = $lane; Cols = $cols }; $champTimer.Start() }
+    else { $st.ChampQ = $null; $champTimer.Stop() }
 }
+function New-ChampRow($r, [string]$lane, [string[]]$cols) {
+    $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Margin = '0,0,0,4'; $row.Padding = '0,7'; $row.Tag = @{ Cid = $r.Cid; Lane = $lane }
+    Set-Hover $row '#00000000' '#222226'
+    $g = New-Grid $cols
+    [void](Add-Cell $g (New-T ([string]$r.Rank) 13 $C.Muted 'SemiBold' '16,0,0,0') 0)
+    $nm = New-Stack 'Horizontal'
+    [void](Add-Kid $nm (New-ChampIcon $r.Cid 38 '9' '0,0,12,0')); [void](Add-Kid $nm (New-T (Get-CName $r.Cid) 14 $C.Text 'SemiBold'))
+    [void](Add-Cell $g $nm 1)
+    $tb = New-TierBadge $r.Tier 38 13; $tb.Margin = '14,0,0,0'; [void](Add-Cell $g $tb 2)
+    [void](Add-Cell $g (New-T (Format-Pct $r.Wr 2) 13.5 (Get-WrColor $r.Wr) 'SemiBold' '14,0,0,0') 3)
+    [void](Add-Cell $g (New-T (Format-Pct $r.Pr) 13 $C.Sub 'Normal' '14,0,0,0') 4)
+    [void](Add-Cell $g (New-T $(if ($r.N) { Format-N $r.N } else { '-' }) 13 $C.Sub 'Normal' '14,0,0,0') 5)
+    $cn = New-Stack 'Horizontal' '14,0,0,0'
+    foreach ($m in @(Get-Matchups $r.Cid $lane | Sort-Object Wr | Select-Object -First 3)) { [void](Add-Kid $cn (New-ChampIcon $m.Cid 26 '6' '0,0,5,0' "$(Get-CName $m.Cid): $(Format-Pct $m.Wr)")) }
+    [void](Add-Cell $g $cn 6)
+    [void](Add-Cell $g (New-Glyph 'E76C' 11 $C.Muted) 7)
+    $row.Child = $g
+    $row.Add_MouseLeftButtonUp({ Open-Champ $this.Tag.Cid $this.Tag.Lane })
+    $row
+}
+# Kalan satırlar: her adımda birkaç satır, aralarda pencere tıklamaya ve animasyona yanıt verir
+function Step-ChampRows {
+    $q = $st.ChampQ
+    if (-not $q -or $st.Page -ne 'PageChamps') { $st.ChampQ = $null; $champTimer.Stop(); return }
+    try {
+        $son = [Math]::Min($q.Rows.Count, $q.Next + 3)
+        for ($i = $q.Next; $i -lt $son; $i++) { [void](Add-Kid $q.List (New-ChampRow $q.Rows[$i] $q.Lane $q.Cols)) }
+        $q.Next = $son
+        if ($son -ge $q.Rows.Count) { $st.ChampQ = $null; $champTimer.Stop() }
+    } catch { $st.ChampQ = $null; $champTimer.Stop(); Write-AppLog "Şampiyon listesi tamamlanamadı: $($_.Exception.Message)" }
+}
+$champTimer = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background)
+$champTimer.Interval = [TimeSpan]::FromMilliseconds(12)
+$champTimer.Add_Tick({ Step-ChampRows })
 function Open-Champ([int]$Cid, [string]$Lane) {
     if (-not $Lane -or -not $Meta['lanes'][$Lane]["$Cid"]) { $Lane = Get-MainLane $Cid }
     $st.ChampCid = $Cid; $st.ChampLane = $Lane

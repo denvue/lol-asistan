@@ -16,12 +16,12 @@ function New-GecisAnim([double]$From, [double]$To, [int]$Ms, [int]$DelayMs = 0) 
     $a
 }
 # Giriş: aşağıdan hafifçe yükselerek belirir.
-function Start-Giris($El, [int]$DelayMs = 0, [double]$Dy = 14) {
+function Start-Giris($El, [int]$DelayMs = 0, [double]$Dy = 14, [int]$Ms = 300) {
     if (-not $El -or -not (Test-Anim)) { return }
     $tt = New-Object Windows.Media.TranslateTransform
     $El.RenderTransform = $tt
-    $El.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-GecisAnim 0 1 300 $DelayMs))
-    $tt.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, (New-GecisAnim $Dy 0 420 $DelayMs))
+    $El.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-GecisAnim 0 1 $Ms $DelayMs))
+    $tt.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, (New-GecisAnim $Dy 0 ([int]($Ms * 1.4)) $DelayMs))
 }
 # Dolum: çubuk soldan sağa dolar.
 function Start-Dolum($El, [int]$DelayMs = 0, [int]$Ms = 800) {
