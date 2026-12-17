@@ -714,6 +714,89 @@ function Save-TabShot([IntPtr]$G) {
     } catch { }
 }
 
+# --- F8 basılı tutulurken (yalnız Arena ve ARAM Şamata): takviye kademe listesi ------------------------------
+# Oyun başlamadan önce de bilinen sabit bir liste; oyundaki duruma göre değişmez, kazanma oranı göstermez.
+$AugDbO = $null
+$augFile = Join-Path $DataDir 'takviye.json'
+if (Test-Path $augFile) { try { $AugDbO = Read-JsonFile $augFile } catch { Write-OvlLog "takviye.json okunamadı: $($_.Exception.Message)" } }
+[xml]$augXaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LoL Takviye" WindowStyle="None" AllowsTransparency="True" Background="Transparent" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" FontFamily="Segoe UI">
+  <Border x:Name="APBox" Background="#F2090D12" BorderBrush="#6B5A2E" BorderThickness="1" CornerRadius="8" Padding="14,10,14,10">
+    <StackPanel>
+      <TextBlock x:Name="APTitle" FontSize="13" FontWeight="Bold" Foreground="#F0E6D2"/>
+      <StackPanel x:Name="APCols" Orientation="Horizontal" Margin="0,8,0,0"/>
+      <TextBlock x:Name="APFoot" FontSize="10.5" Foreground="#8E8A80" Margin="0,8,0,0"/>
+    </StackPanel>
+  </Border>
+</Window>
+"@
+$augWin = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $augXaml))
+$apBox = $augWin.FindName('APBox'); $apTitle = $augWin.FindName('APTitle'); $apCols = $augWin.FindName('APCols'); $apFoot = $augWin.FindName('APFoot')
+$augWin.Add_SourceInitialized({
+    $h = (New-Object Windows.Interop.WindowInteropHelper $augWin).Handle
+    [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80 -bor 0x20 -bor 0x80000))
+})
+$AugTierCol = @{ 'S+' = '#FF7A45'; 'S' = '#F5C451'; 'A' = '#3DD68C' }
+$AugRarCol = @{ P = '#C06BEB'; G = '#E0B354'; S = '#AEB9C6' }
+$AugRarTr = @{ P = 'Prizmatik'; G = 'Altın'; S = 'Gümüş' }
+$AugModeTr = @{ mayhem = 'ARAM Şamata'; arena = 'Arena' }
+$st.AugNames = $null; $st.AugNamesTry = [datetime]::MinValue; $st.Queue = 0; $st.QueueTry = [datetime]::MinValue; $st.AugPanelKey = ''
+function Get-AugPanelMode {
+    $q = [int]$st.Queue
+    if ($q -in 1700, 1710) { 'arena' } elseif ($q -eq 2400) { 'mayhem' } else { '' }
+}
+function Update-GameQueue {
+    # Oyundaki mod: yalnız oyun başlayınca ve bulunana dek 5 sn'de bir sorulur
+    if ($st.Queue -or -not $st.Cred -or ((Get-Date) - $st.QueueTry).TotalSeconds -lt 5) { return }
+    $st.QueueTry = Get-Date
+    try { $st.Queue = [int](Invoke-Lcu $st.Cred 'GET' '/lol-gameflow/v1/session').gameData.queue.id } catch { }
+}
+function Get-AugNameO([string]$Id) {
+    if ($st.AugNames -and $st.AugNames.ContainsKey($Id)) { return $st.AugNames[$Id] }
+    [string]$AugDbO.aug.$Id.n
+}
+function Build-AugPanel([string]$Mode) {
+    # İstemcinin dilindeki isimler (bir kez, yerelden)
+    if (-not $st.AugNames -and $st.Cred -and ((Get-Date) - $st.AugNamesTry).TotalSeconds -ge 30) {
+        $st.AugNamesTry = Get-Date
+        try { $nm = @{}; foreach ($a in (Invoke-Lcu $st.Cred 'GET' '/lol-game-data/assets/v1/cherry-augments.json')) { if ($a.nameTRA) { $nm[[string]$a.id] = [string]$a.nameTRA } }; if ($nm.Count) { $st.AugNames = $nm } } catch { }
+    }
+    $apCols.Children.Clear()
+    $apTitle.Text = "Takviye sıralaması · $($AugModeTr[$Mode]) · yama $($AugDbO.yama)"
+    $apFoot.Text = 'Yalnız S+, S ve A gösterilir; adı yoksa B veya altıdır. Kademe göreceli bir sıralamadır, kazanma oranı gösterilmez.'
+    $map = $AugDbO.$Mode
+    foreach ($rar in 'P', 'G', 'S') {
+        $col = New-Object Windows.Controls.StackPanel; $col.Width = 340; $col.Margin = New-Object Windows.Thickness 0, 0, 16, 0
+        $hd = New-Object Windows.Controls.TextBlock; $hd.Text = $AugRarTr[$rar]; $hd.FontSize = 12; $hd.FontWeight = [Windows.FontWeights]::Bold; $hd.Foreground = New-Brush $AugRarCol[$rar]; $hd.Margin = New-Object Windows.Thickness 0, 0, 0, 3
+        [void]$col.Children.Add($hd)
+        foreach ($t in 'S+', 'S', 'A') {
+            $names = @(foreach ($p in $map.PSObject.Properties) { if ([string]$p.Value -eq $t -and [string]$AugDbO.aug.($p.Name).r -eq $rar) { Get-AugNameO $p.Name } }) | Sort-Object { $_ } -Culture 'tr-TR'
+            if (-not $names.Count) { continue }
+            $tb = New-Object Windows.Controls.TextBlock; $tb.TextWrapping = 'Wrap'; $tb.FontSize = 10.5; $tb.Margin = New-Object Windows.Thickness 0, 0, 0, 4
+            $r1 = New-Object Windows.Documents.Run "$t  "; $r1.FontWeight = [Windows.FontWeights]::Bold; $r1.FontSize = 11.5; $r1.Foreground = New-Brush $AugTierCol[$t]; [void]$tb.Inlines.Add($r1)
+            $r2 = New-Object Windows.Documents.Run ($names -join ' · '); $r2.Foreground = New-Brush '#D8D3C6'; [void]$tb.Inlines.Add($r2)
+            [void]$col.Children.Add($tb)
+        }
+        [void]$apCols.Children.Add($col)
+    }
+}
+function Show-AugPanel([IntPtr]$G, [string]$Mode) {
+    if (-not $AugDbO) { return }
+    $rc = New-Object OvlW32+RECT
+    if (-not [OvlW32]::GetWindowRect($G, [ref]$rc)) { return }
+    $w = $rc.R - $rc.L; $h = $rc.B - $rc.T
+    $key = "$Mode|$($st.AugNames.Count)"
+    if ($key -ne $st.AugPanelKey) { $st.AugPanelKey = $key; Build-AugPanel $Mode }
+    $k = [Math]::Max(0.5, [Math]::Min(1.5, 0.88 * $h / 1080.0))
+    $apBox.LayoutTransform = New-Object Windows.Media.ScaleTransform $k, $k
+    $augWin.Left = $rc.L + [Math]::Max(0, ($w - $augWin.ActualWidth) / 2)
+    $augWin.Top = $rc.T + 0.012 * $h
+    if (-not $augWin.IsVisible) { $augWin.Show() }
+}
+
 # --- Rota ilerlemesi: hangi kamp kesildi? -----------------------------------------------------------
 # Kendi sayaç tutmaz: kesilen kampın yeniden doğma süresini oyun zaten mini haritada saniyesiyle gösteriyor.
 # Kamp bitişi: CS artışı ya da pasif gelirin üstünde altın (canavar altını), ardından 3 sn sessizlik.
@@ -990,6 +1073,7 @@ $timer.Add_Tick({
         if ($phase -ne $st.Phase) {
             if ($phase -eq 'ChampSelect') { $st.CsStart = (Get-Date).AddSeconds(-2); $st.Hidden = $false; $st.SelTime = [datetime]::MinValue; $st.LiveSide = ''; $st.MapKey = ''; $st.ItemAdv = $null; $st.MyCid = 0; $st.SkillOrder = ''; $st.SkLast = ''; Reset-Jungle; $st.RouteStage = 1; $st.P2Start = 0.0; $st.LastProg = 0.0; $st.MeName = '' }
             if ($phase -eq 'InProgress' -and -not $Demo -and (Get-Ayar 'scout')) { Start-Scout }
+            $st.Queue = 0; $st.QueueTry = [datetime]::MinValue
             $st.Phase = $phase
         }
         # Seçim kartı
@@ -1011,7 +1095,7 @@ $timer.Add_Tick({
             }
         } elseif ($win.IsVisible) { $win.Hide() }
         # Oyun içi harita rotası
-        if ($phase -eq 'InProgress') { Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() } }
+        if ($phase -eq 'InProgress') { Update-GameQueue; Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() }; if ($augWin.IsVisible) { $augWin.Hide() } }
     } catch { Write-OvlLog "Panel hatası: $($_.Exception.Message)" }
 })
 
@@ -1029,6 +1113,11 @@ $tabTimer.Add_Tick({
             Show-TabGold $st.ItemAdv $g
             if (-not $st.TabShot -and ((Get-Date) - $st.TabSince).TotalMilliseconds -ge 500) { $st.TabShot = $true; Save-TabShot $g }
         } else { $st.TabSince = $null; if ($tabWin.IsVisible) { $tabWin.Hide() } }
+        # Arena ve ARAM Şamata: F8 basılı tutulurken takviye kademe listesi
+        $am = Get-AugPanelMode
+        $f8 = ([OvlW32]::GetAsyncKeyState(0x77) -band 0x8000) -ne 0
+        $augOk = $f8 -and $am -and (Get-Ayar 'augPanel') -and $st.Phase -eq 'InProgress' -and $g -ne [IntPtr]::Zero -and [OvlW32]::GetForegroundWindow() -eq $g
+        if ($augOk) { Show-AugPanel $g $am } elseif ($augWin.IsVisible) { $augWin.Hide() }
     } catch { }
 })
 

@@ -52,7 +52,7 @@ $LaneTr = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişanc�
 # --- Ayarlar ------------------------------------------------------------------------------------------
 $AyarFile = Join-Path $DataDir 'ayarlar.json'
 $AyarDef = [ordered]@{ autoAccept = $true; autoRunes = $true; itemSets = $true; selectCard = $true; beep = $true; autoLive = $true
-                       scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true
+                       scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true; augPanel = $true
                        startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true; autoUpdate = $true }
 $Ayar = [ordered]@{}; foreach ($k in $AyarDef.Keys) { $Ayar[$k] = $AyarDef[$k] }
 $saved = Read-J $AyarFile
@@ -315,7 +315,7 @@ $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $App
 $ui = @{}
 foreach ($n in 'Root', 'Logo', 'NavHome', 'NavMatches', 'PageMatches', 'MatchesBody', 'PageMatch', 'MatchBody', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
-               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
+               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'NavAugs', 'PageAugs', 'AugsBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 # Simge dosyasının adı bilerek 'ascendo.ico': Windows kısayol simgesini dosya yoluna göre hafızada tutar, eski yolda (ikon.ico) eski resmi göstermeyi sürdürür
 $iconPath = Join-Path $Root 'ascendo.ico'
 if (-not (Test-Path $iconPath)) { $iconPath = Join-Path $Root 'ikon.ico' }
@@ -338,6 +338,7 @@ function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; 
 . (Join-Path $AppDir 'sayfalar.ps1')
 . (Join-Path $AppDir 'koc.ps1')
 . (Join-Path $AppDir 'mac.ps1')
+. (Join-Path $AppDir 'takviye.ps1')
 . (Join-Path $AppDir 'his.ps1')
 # Yazi tipi dosyalari varsa (app\fontlar\*.ttf) pencere ve basliklar onu kullanir
 $fontDir = Join-Path $AppDir 'fontlar'
@@ -365,9 +366,9 @@ if ($ProfilOrnek) {
 }
 
 function Show-Page([string]$Name) {
-    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
+    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageAugs', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
     $st.Page = $Name; $st.AnimNext = $true; $swPage = [Diagnostics.Stopwatch]::StartNew()
-    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageSettings = 'NavSettings' }[$Name]
+    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageAugs = 'NavAugs'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
         switch ($Name) {
@@ -375,6 +376,7 @@ function Show-Page([string]$Name) {
             'PageMatches' { Render-Matches }
             'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live }
             'PageChamps' { Render-Champs }
+            'PageAugs' { Render-Augs }
             'PageSettings' { Render-Settings }
         }
     } catch { Write-AppLog "$Name çizilemedi: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
@@ -387,6 +389,7 @@ $ui.NavHome.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageHome' } })
 $ui.NavMatches.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageMatches' } })
 $ui.NavLive.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageLive' } })
 $ui.NavChamps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageChamps' } })
+$ui.NavAugs.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageAugs' } })
 $ui.NavSettings.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageSettings' } })
 
 # Pencere düğmeleri; büyütülünce kenarlar ekrandan taşmasın
@@ -537,7 +540,7 @@ function Start-Prefetch {
     }
 }
 function Invoke-Rerender {
-    switch ($st.Page) { 'PageHome' { Render-Home } 'PageMatches' { Render-Matches } 'PageMatch' { Render-Match } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageSettings' { Render-Settings } }
+    switch ($st.Page) { 'PageHome' { Render-Home } 'PageMatches' { Render-Matches } 'PageMatch' { Render-Match } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageAugs' { Render-Augs } 'PageSettings' { Render-Settings } }
 }
 
 # --- Motorlar: asistan ve oyun içi panel ---------------------------------------------------------------
@@ -670,9 +673,11 @@ function Step-Snapshot {
         }
         5 { if ($CanliOrnek) { Save-Shot 'canli-kilit-tam' $ui.LiveBody }; Show-Page 'PageChamps' }
         6 { Save-Shot 'sampiyonlar' $win.Content; Open-Champ 64 'jungle' }
-        7 { Save-Shot 'sampiyon' $win.Content; Save-Shot 'sampiyon-tam' $ui.ChampBody; Show-Page 'PageSettings' }
-        8 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
-        9 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
+        7 { Save-Shot 'sampiyon' $win.Content; Save-Shot 'sampiyon-tam' $ui.ChampBody; $st.AugMode = 'mayhem'; Show-Page 'PageAugs' }
+        8 { Save-Shot 'takviye-aram' $win.Content; Save-Shot 'takviye-aram-tam' $ui.AugsBody; $st.AugMode = 'arena'; $st.AugRar = 'P'; Render-Augs }
+        9 { Save-Shot 'takviye-arena-prizmatik' $win.Content; $st.AugRar = ''; Show-Page 'PageSettings' }
+        10 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
+        11 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
     }
     $snap.Step++
 }

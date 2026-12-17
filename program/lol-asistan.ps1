@@ -352,7 +352,7 @@ function Show-ChampSelect([hashtable]$Cred, [hashtable]$Info, [object[]]$Recs) {
     }
 }
 
-function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [object[]]$BanRecs = @(), [string]$BanStatus = '') {
+function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [object[]]$BanRecs = @(), [string]$BanStatus = '', [int]$Queue = 0, [int[]]$Bench = @(), [int[]]$Pickable = @()) {
     $toNames = { param($h) $o = [ordered]@{}; foreach ($k in $h.Keys) { $o[(Get-ChampName $k)] = $h[$k] }; $o }
     $toIds = { param($h) $o = [ordered]@{}; foreach ($k in $h.Keys) { $o["$k"] = $h[$k] }; $o }   # JSON anahtarı metin olmalı
     $state = [ordered]@{
@@ -367,6 +367,7 @@ function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [objec
                         me = [Math]::Round($_.Me, 2); mastery = $_.Mastery; recentGames = $_.PG; recentWins = $_.PW; notes = $_.Notes; compNote = $_.CompNote } })
         runes = $RuneText
         banStatus = $BanStatus
+        queueId = $Queue; bench = @($Bench); pickable = @($Pickable)
         banRecommendations = @($BanRecs | Select-Object -First 5 | ForEach-Object { [ordered]@{ id = $_.Cid; champion = $_.Name; lane = $_.Lane; value = [Math]::Round($_.Value, 3); why = $_.Why } })
     }
     try { $state | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $DataDir 'son-secim.json') -Encoding UTF8 } catch { }
@@ -558,7 +559,7 @@ while ($true) {
         $labels = @{ 'None' = 'Ana ekran'; 'Lobby' = 'Lobide'; 'Matchmaking' = 'Sırada (maç aranıyor)'; 'ReadyCheck' = 'Maç bulundu!'
                      'ChampSelect' = 'Şampiyon seçimi'; 'InProgress' = 'Oyunda'; 'EndOfGame' = 'Oyun bitti' }
         Write-Log ("Durum: " + $(if ($labels.ContainsKey($phase)) { $labels[$phase] } else { $phase }))
-        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = '' }
+        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $csQueue = 0 }
         if ($phase -eq 'EndOfGame')   { try { Update-Profile $cred } catch { } }
         $lastPhase = $phase
     }
@@ -582,7 +583,10 @@ while ($true) {
             try {
                 $s = Invoke-Lcu $cred 'GET' '/lol-champ-select/v1/session'
                 $info = Get-SessionInfo $cred $s
-                $core = (@($info.AllyLanes.Keys | Sort-Object) + '|' + @($info.EnemyLanes.Keys | Sort-Object) + '|' + @($info.Bans | Sort-Object) + '|' + $info.MyLane + '|' + "$($info.MyPick)/$($info.MyLocked)") -join ','
+                # Mod (kuyruk) ve yedek şampiyonlar (ARAM Şamata): arayüz moda göre kart çizer
+                if (-not $csQueue) { try { $csQueue = [int](Invoke-Lcu $cred 'GET' '/lol-gameflow/v1/session').gameData.queue.id } catch { } }
+                $bench = @(); if ($s.benchEnabled) { $bench = @($s.benchChampions | ForEach-Object { [int]$_.championId }); $info.MyLocked = $true }
+                $core = (@($info.AllyLanes.Keys | Sort-Object) + '|' + @($info.EnemyLanes.Keys | Sort-Object) + '|' + @($info.Bans | Sort-Object) + '|' + $info.MyLane + '|' + "$($info.MyPick)/$($info.MyLocked)" + "b$($bench -join '.')" + "q$csQueue") -join ','
                 $banStatus = Get-BanStatus $s
                 # Ban aşaması bitene kadar takım arkadaşlarının seçme/ban niyetleri de değişiklik sayılır (ban önerisi onlara göre)
                 $intents = if ($banStatus -eq 'bekliyor') { @($s.myTeam | ForEach-Object { [int]$_.championPickIntent }) + @(foreach ($grp in $s.actions) { foreach ($a in $grp) { if ($a.type -eq 'ban' -and $a.isAllyAction) { "$($a.championId)$($a.completed)" } } }) } else { @() }
@@ -628,7 +632,7 @@ while ($true) {
                             try { Set-ItemSet $cred $info.MyPick $plan } catch { Write-Log "Eşya seti yazılamadı: $($_.Exception.Message)" 'Red' }
                         }
                     }
-                    Save-State $info $recs $runeText $banRecs $banStatus
+                    Save-State $info $recs $runeText $banRecs $banStatus $csQueue $bench $(if ($csQueue -in 1700, 1710) { $pickable } else { @() })
                     if ($Meta -and $info.MyLane -eq 'jungle' -and $info.MyPick -gt 0) {
                         try {
                             $route = Get-JungleRoute $info
