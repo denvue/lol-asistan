@@ -931,9 +931,9 @@ function Render-Settings {
     [void](Add-Kid $b (New-Card $s6 '0,0,0,16' '24'))
 
     $s5 = New-Stack 'Vertical'
-    [void](Add-Kid $s5 (New-Head "LoL Asistan $AppVer" '' '0,0,0,10'))
+    [void](Add-Kid $s5 (New-Head "Ascendo $AppVer" '' '0,0,0,10'))
     [void](Add-Kid $s5 (New-Wrap 'İstatistikler: lolalytics.com. İsimler ve simgeler: Riot Data Dragon. Sadece Riot''un resmi yerel arayüzlerini kullanır; oyun dosyalarına ve belleğe dokunmaz, senin yerine şampiyon seçmez.' 12 $C.Sub '0,0,0,8'))
-    [void](Add-Kid $s5 (New-Wrap 'LoL Asistan, Riot Games tarafından onaylanmamıştır ve Riot Games''in ya da League of Legends''ın yapımında veya yönetiminde resmi olarak yer alan kimselerin görüşlerini yansıtmaz. League of Legends ve Riot Games, Riot Games, Inc.''in ticari markalarıdır.' 11 $C.Muted))
+    [void](Add-Kid $s5 (New-Wrap 'Ascendo, Riot Games tarafından onaylanmamıştır ve Riot Games''in ya da League of Legends''ın yapımında veya yönetiminde resmi olarak yer alan kimselerin görüşlerini yansıtmaz. League of Legends ve Riot Games, Riot Games, Inc.''in ticari markalarıdır.' 11 $C.Muted))
     [void](Add-Kid $b (New-Card $s5 '0,0,0,16' '24'))
 }
 function Start-DataUpdate([switch]$Auto) {

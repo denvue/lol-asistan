@@ -278,7 +278,8 @@ foreach ($n in 'Root', 'Logo', 'NavHome', 'NavLive', 'NavChamps', 'NavSettings',
                'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 $iconPath = Join-Path $Root 'ikon.ico'
 if (Test-Path (Join-Path $AppDir 'logo.png')) { $ui.Logo.Source = New-Bmp (Join-Path $AppDir 'logo.png') }
-if (Test-Path $iconPath) { try { $win.Icon = New-Object Windows.Media.Imaging.BitmapImage (New-Object Uri $iconPath) } catch { } }
+# Simge bellekten okunur (dosya kilitlenmesin) ve tüm kareleriyle verilir: Windows görev çubuğu ve pencere için uygun boyu kendi seçer.
+if (Test-Path $iconPath) { try { $icoMs = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($iconPath)); $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($icoMs, [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad) } catch { Write-AppLog "Pencere simgesi yüklenemedi: $($_.Exception.Message)" } }
 $ui.PatchLbl.Text = if ($Meta) { "Yama $($Meta['patch'])" } else { 'Veri yok' }
 
 $st = @{ Page = 'PageHome'; Cred = $null; Ok = $false; Phase = ''; PollBusy = $false; PollAt = [datetime]::MinValue
@@ -532,10 +533,10 @@ function Set-Autostart([bool]$On) {
 $tray = $null
 if (-not $Ekran) {
     $tray = New-Object Windows.Forms.NotifyIcon
-    $tray.Icon = if (Test-Path $iconPath) { New-Object Drawing.Icon $iconPath } else { [Drawing.SystemIcons]::Application }
-    $tray.Text = 'LoL Asistan'
+    $tray.Icon = if (Test-Path $iconPath) { New-Object Drawing.Icon $iconPath, ([Windows.Forms.SystemInformation]::SmallIconSize) } else { [Drawing.SystemIcons]::Application }
+    $tray.Text = 'Ascendo'
     $menu = New-Object Windows.Forms.ContextMenuStrip
-    [void]$menu.Items.Add('LoL Asistan''ı aç', $null, { Show-Main })
+    [void]$menu.Items.Add('Ascendo''yu aç', $null, { Show-Main })
     [void]$menu.Items.Add('Çıkış', $null, { Exit-App })
     $tray.ContextMenuStrip = $menu
     $tray.Add_DoubleClick({ Show-Main })
@@ -548,7 +549,7 @@ function Show-Main {
 function Close-Main {
     if ($Ayar.toTray -and $tray) {
         $win.Hide()
-        if (-not $st.TrayTip) { $st.TrayTip = $true; $tray.ShowBalloonTip(3000, 'LoL Asistan arka planda', 'Otomatik kabul ve öneriler çalışmaya devam ediyor. Simgeye çift tıklayınca açılır.', 'Info') }
+        if (-not $st.TrayTip) { $st.TrayTip = $true; $tray.ShowBalloonTip(3000, 'Ascendo arka planda', 'Otomatik kabul ve öneriler çalışmaya devam ediyor. Simgeye çift tıklayınca açılır.', 'Info') }
     } else { Exit-App }
 }
 function Exit-App {

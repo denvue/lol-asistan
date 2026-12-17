@@ -532,9 +532,9 @@ function Get-JungleRoute([hashtable]$Info) {
 # --- Ana döngü -----------------------------------------------------------------------------------
 if ($MyInvocation.InvocationName -eq '.') { return }   # test için dot-source edilince döngüyü başlatma
 
-try { $Host.UI.RawUI.WindowTitle = 'LoL Asistan' } catch { }
+try { $Host.UI.RawUI.WindowTitle = 'Ascendo' } catch { }
 $metaMsg = if ($Meta) { "yama $($Meta.patch), $($Meta.tier)" } else { 'YOK (meta-guncelle.ps1 çalıştır)' }
-Write-Log "LoL Asistan başladı. Meta verisi: $metaMsg. Durdurmak için Ctrl+C." 'Cyan'
+Write-Log "Ascendo başladı. Meta verisi: $metaMsg. Durdurmak için Ctrl+C." 'Cyan'
 
 $cred = $null; $lastPhase = ''; $acceptedCount = 0
 $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''

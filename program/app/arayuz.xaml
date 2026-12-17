@@ -1,6 +1,6 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LoL Asistan" Width="1300" Height="830" MinWidth="1120" MinHeight="700"
+        Title="Ascendo" Width="1300" Height="830" MinWidth="1120" MinHeight="700"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
         Background="#0E0E10" Foreground="#F5F5F6" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
@@ -344,9 +344,16 @@
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Image x:Name="Logo" Width="40" Height="40" Visibility="Collapsed"/>
-        <Border Width="42" Height="42" CornerRadius="13" Background="#D9B25A" VerticalAlignment="Center" HorizontalAlignment="Center">
-          <TextBlock Text="LA" FontWeight="Black" FontSize="15" Foreground="#0E0E10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
+        <!-- Marka: iki yukarı ok (büyük = oyuncu, küçük = asistan) ve altında ad. Yollar marka\ascendo-logo.svg ile aynı. -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,10,0,0">
+          <Viewbox Width="34" Height="30.5" HorizontalAlignment="Center">
+            <Canvas Width="121" Height="108.7">
+              <Path Fill="#E5A000" Data="M0,60.5 L60.5,0 L121,60.5 L104,77.5 L60.5,34 L17,77.5 Z"/>
+              <Path Fill="#E5A000" Opacity="0.7" Data="M28.8,97.3 L60.5,65.7 L92.2,97.3 L80.8,108.7 L60.5,88.3 L40.2,108.7 Z"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="ascendo" FontWeight="Bold" FontSize="12.5" Foreground="#F5F5F6" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+        </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,2,0,0">
           <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Content="Ana Sayfa" Tag="&#xE80F;" IsChecked="True"/>
           <Grid>

@@ -105,7 +105,7 @@ function Get-MinimapGeom([int]$GameH) {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LoL Asistan Paneli" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="Ascendo Paneli" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         SizeToContent="WidthAndHeight" FontFamily="Segoe UI">
   <Border x:Name="Card" CornerRadius="6" Background="#E60A1014" BorderBrush="#C8AA6E" BorderThickness="1"
@@ -1013,5 +1013,5 @@ $app = New-Object Windows.Application
 $app.ShutdownMode = 'OnExplicitShutdown'
 $timer.Start(); $tabTimer.Start()
 $wm = switch ($GameCfg.WindowMode) { 0 { 'tam ekran (harita rotası görünmez!)' } 1 { 'pencereli' } 2 { 'kenarlıksız' } default { 'bilinmiyor' } }
-Write-OvlLog "LoL Asistan paneli hazır. Oyun pencere modu: $wm. Kapatmak için bu pencereyi kapat."
+Write-OvlLog "Ascendo paneli hazır. Oyun pencere modu: $wm. Kapatmak için bu pencereyi kapat."
 [void]$app.Run()

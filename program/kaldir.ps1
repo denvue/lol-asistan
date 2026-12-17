@@ -1,9 +1,9 @@
 ﻿# LoL Asistan'ı bu bilgisayardan kaldırır (program klasörü ve kısayollar)
 param([switch]$Evet, [string]$KisayolKok = '')
 $root = $PSScriptRoot
-try { $Host.UI.RawUI.WindowTitle = 'LoL Asistan - kaldır' } catch { }
+try { $Host.UI.RawUI.WindowTitle = 'Ascendo - kaldır' } catch { }
 if (-not $Evet) {
-    $c = Read-Host "LoL Asistan kaldırılsın mı? Klasör: $root  (E/H)"
+    $c = Read-Host "Ascendo kaldırılsın mı? Klasör: $root  (E/H)"
     if ($c -notmatch '^[eEyY]') { 'Vazgeçildi.'; Start-Sleep -Seconds 2; return }
 }
 # Açıksa kapat (bu pencere hariç)
@@ -17,6 +17,6 @@ Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 
 Set-Location ([IO.Path]::GetTempPath())
 Start-Sleep -Milliseconds 800
 Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
-if (Test-Path $root) { "Bazı dosyalar silinemedi (açık olabilir): $root" } else { 'LoL Asistan kaldırıldı.' }
+if (Test-Path $root) { "Bazı dosyalar silinemedi (açık olabilir): $root" } else { 'Ascendo kaldırıldı.' }
 'Not: League hesabındaki "Claude: ..." rün sayfaları ve eşya setleri istemciden elle silinebilir.'
 if (-not $Evet) { Read-Host 'Kapatmak için Enter' }

@@ -2,7 +2,7 @@
 param([switch]$Sessiz)
 $root = $PSScriptRoot
 $data = Join-Path $root 'data'
-try { $Host.UI.RawUI.WindowTitle = 'LoL Asistan - veri güncelleme' } catch { }
+try { $Host.UI.RawUI.WindowTitle = 'Ascendo - veri güncelleme' } catch { }
 $lock = Join-Path $data 'guncelleme.lock'
 if (Test-Path $lock) {
     $p = 0; [int]::TryParse((Get-Content $lock -Raw).Trim(), [ref]$p) | Out-Null
@@ -18,7 +18,7 @@ try {
     Write-Host "[$(Get-Date -Format HH:mm:ss)] 2/2: üst seviye build, eşya ve beceri sıraları (Master+)"
     & (Join-Path $root 'build-guncelle.ps1')
     $ok = $true
-    Write-Host "[$(Get-Date -Format HH:mm:ss)] Bitti. LoL Asistan'ı kapatıp yeniden açınca yeni veriler kullanılır."
+    Write-Host "[$(Get-Date -Format HH:mm:ss)] Bitti. Ascendo'yu kapatıp yeniden açınca yeni veriler kullanılır."
 } catch {
     Write-Host "[$(Get-Date -Format HH:mm:ss)] Güncelleme yarıda kaldı: $($_.Exception.Message). Tekrar çalıştırınca kaldığı yerden devam eder; eski veriler kullanılmaya devam ediyor."
 } finally { Remove-Item $lock -ErrorAction SilentlyContinue }
