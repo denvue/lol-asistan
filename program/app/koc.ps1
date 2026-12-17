@@ -277,7 +277,10 @@ function New-KocAliskanlik($K, [bool]$Anim) {
 # ---- Son maçların: her maça koçun tek yorumu ----------------------------------------------------------
 function New-KocMaclar($K, [bool]$Anim) {
     $mc = New-Stack 'Vertical'
-    [void](Add-Kid $mc (New-Etiket 'Son maçların' '0,0,0,14'))
+    $bas = New-Grid @('*', 'Auto') '0,0,0,14'
+    [void](Add-Cell $bas (New-Etiket 'Son maçların' '0') 0)
+    $tum = New-T 'Tümü' 11.5 $C.Gold 'Bold'; $tum.Cursor = 'Hand'; $tum.Add_MouseLeftButtonUp({ Show-Page 'PageMatches' }); [void](Add-Cell $bas $tum 1)
+    [void](Add-Kid $mc $bas)
     $games = @($K.Maclar | Sort-Object { [long]$_.zaman } -Descending | Select-Object -First 7)
     if (-not $games.Count) {
         [void](Add-Kid $mc (New-Wrap $(if ($st.Ok) { 'Maçların yükleniyor...' } else { 'League açılınca maçların burada görünür.' }) 12.5 $C.Muted))
@@ -308,7 +311,8 @@ function New-KocMaclar($K, [bool]$Anim) {
         [void](Add-Cell $row $kd 2)
         $strip = New-Object Windows.Controls.Border; $strip.Background = Get-Br $renk; $strip.CornerRadius = '2'; $strip.Margin = '0,11,0,11'; [void](Add-Cell $row $strip 3)
         $wrap = New-Object Windows.Controls.Border; $wrap.CornerRadius = '12'; $wrap.Margin = '0,0,0,8'; $wrap.Background = New-KocTon $renk 44 -Sagda; $wrap.Child = $row
-        $wrap.ToolTip = $(if ($won) { 'Zafer' } else { 'Bozgun' })
+        $wrap.ToolTip = 'Maçın analizini aç'; $wrap.Cursor = 'Hand'; $wrap.Tag = [long]$g.id
+        $wrap.Add_MouseLeftButtonUp({ Open-Mac ([long]$this.Tag) })
         [void](Add-Kid $mc $wrap)
         if ($Anim) { Start-Giris $wrap (260 + $i * 45) 8 }
         $i++

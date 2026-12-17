@@ -83,7 +83,24 @@ function Get-MacOlcu($Game, $Timeline, [string]$Puuid) {
     }
     $takim = @($Game.participantIdentities | Where-Object { $team[[int]$_.participantId] -eq $myTeam -and $_.player.puuid -ne $Puuid } |
         ForEach-Object { [ordered]@{ puuid = [string]$_.player.puuid; ad = "$($_.player.gameName)#$($_.player.tagLine)" } })
+    # Mac sayfasi icin: dakika dakika takim altin farki, buyuk hedefler, oldurmelerim, on oyuncunun ozeti
+    $altinSeri = @(); for ($fi = 0; $fi -lt $frames.Count; $fi++) { $altinSeri += [int](Get-TeamGoldDiff $fi) }
+    $hedefSeri = @($allEv | Where-Object { $_.type -eq 'ELITE_MONSTER_KILL' -and $team.ContainsKey([int]$_.killerId) } | Sort-Object timestamp | ForEach-Object {
+        [ordered]@{ dk = [Math]::Round([long]$_.timestamp / 60000, 1); tur = [string]$_.monsterType; alt = [string]$_.monsterSubType; biz = ($team[[int]$_.killerId] -eq $myTeam) } })
+    $kuleSeri = @($allEv | Where-Object { $_.type -eq 'BUILDING_KILL' -and $_.buildingType -eq 'TOWER_BUILDING' } | Sort-Object timestamp | ForEach-Object {
+        [ordered]@{ dk = [Math]::Round([long]$_.timestamp / 60000, 1); biz = ([int]$_.teamId -ne $myTeam) } })
+    $adlar = @{}; foreach ($pi in $Game.participantIdentities) { $adlar[[int]$pi.participantId] = [string]$pi.player.gameName }
+    $takimHasar = 0; foreach ($p in $Game.participants) { if ($p.teamId -eq $myTeam) { $takimHasar += [int]$p.stats.totalDamageDealtToChampions } }
+    $oyuncular = @($Game.participants | ForEach-Object {
+        [ordered]@{ takim = [int]$_.teamId; ben = ([int]$_.participantId -eq $myId); sampiyon = [int]$_.championId; ad = $adlar[[int]$_.participantId]
+            k = [int]$_.stats.kills; d = [int]$_.stats.deaths; a = [int]$_.stats.assists
+            cs = [int]$_.stats.totalMinionsKilled + [int]$_.stats.neutralMinionsKilled; hasar = [int]$_.stats.totalDamageDealtToChampions; altin = [int]$_.stats.goldEarned } })
     [ordered]@{
+        surum = 2
+        altinSeri = $altinSeri; hedefSeri = $hedefSeri; kuleSeri = $kuleSeri; oyuncular = $oyuncular
+        oldurmeDk = @($myKillTimes | ForEach-Object { [Math]::Round($_ / 60000, 1) })
+        hasarPay = $(if ($takimHasar) { [Math]::Round([int]$s.totalDamageDealtToChampions / $takimHasar, 2) } else { 0 })
+        benimTakim = $myTeam
         id = [long]$Game.gameId; zaman = [long]$Game.gameCreation; kuyruk = [int]$Game.queueId; yama = (([string]$Game.gameVersion) -split '\.')[0..1] -join '.'
         sure = [Math]::Round($durMin, 1); sampiyon = [int]$me.championId; koridor = [string]$me.timeline.lane; rol = [string]$me.timeline.role
         kazandi = [bool]$s.win; k = [int]$s.kills; d = [int]$s.deaths; a = [int]$s.assists
@@ -105,7 +122,8 @@ function Get-MacOlcu($Game, $Timeline, [string]$Puuid) {
 }
 
 # --- Yeniden hesaplama: istemci gerekmez ----------------------------------------------------------
-if ($Yeniden) {
+$OlcuSurum = 2      # Get-MacOlcu'nun urettigi alanlar degisince artir: eski index kendiliginden yeniden hesaplanir
+function Update-IndexHepsi {
     $rows = @()
     foreach ($f in Get-ChildItem $RawDir -Filter *.json) {
         $r = Read-JsonFile $f.FullName
@@ -114,8 +132,11 @@ if ($Yeniden) {
     }
     Write-JsonFile $IndexFile @($rows | Sort-Object { $_.zaman })
     Write-ArsivLog "Index yeniden hesaplandi: $($rows.Count) mac."
-    return
 }
+if ($Yeniden) { Update-IndexHepsi; return }
+# Eski surumle yazilmis index: ham kayitlardan bastan hesapla (istemci gerekmez)
+$eski = Read-JsonFile $IndexFile
+if ($eski -and (@($eski) | Where-Object { [int]$_.surum -lt $OlcuSurum })) { Update-IndexHepsi }
 
 # --- Istemciden cek --------------------------------------------------------------------------------
 $cred = Get-LcuCredentials

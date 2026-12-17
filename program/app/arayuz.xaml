@@ -342,6 +342,7 @@
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,2,0,0">
           <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Content="Ana Sayfa" Tag="&#xE80F;" IsChecked="True"/>
+          <RadioButton x:Name="NavMatches" Style="{StaticResource Nav}" Content="Maçlar" Tag="&#xE81C;"/>
           <Grid>
             <RadioButton x:Name="NavLive" Style="{StaticResource Nav}" Content="Canlı" Tag="&#xE7FC;"/>
             <Ellipse x:Name="LiveDot" Width="9" Height="9" Fill="#3DD68C" Stroke="#0A0A0C" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,18,0" Visibility="Collapsed" IsHitTestVisible="False"/>
@@ -406,6 +407,12 @@
           </ScrollViewer>
           <ScrollViewer x:Name="PageChamp" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel x:Name="ChampBody" Margin="28,10,28,28"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PageMatches" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel x:Name="MatchesBody" Margin="28,10,28,28"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PageMatch" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel x:Name="MatchBody" Margin="28,10,28,28"/>
           </ScrollViewer>
           <ScrollViewer x:Name="PageSettings" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel x:Name="SettingsBody" Margin="28,10,28,28" MaxWidth="920" HorizontalAlignment="Left"/>

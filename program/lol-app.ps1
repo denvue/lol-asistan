@@ -6,6 +6,7 @@
   Ayarlar data\ayarlar.json'da; motorlar her birkaç saniyede bir okur.
 #>
 param(
+    [long]$MacOrnek = 0,     # test: -Ekran ile birlikte, bu maçın analiz sayfasını çek
     [string]$Ekran = '',     # test: sayfaların görüntülerini bu klasöre kaydet ve çık
     [switch]$MotorYok,       # test: asistanı ve oyun içi paneli başlatma
     [switch]$Tepside,        # Windows açılışında: pencereyi açmadan tepside başla
@@ -273,7 +274,7 @@ function Write-AppLog([string]$M) { try { Add-Content $AppLog ("[{0}] {1}" -f (G
 # --- Pencere ------------------------------------------------------------------------------------------
 $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $AppDir 'arayuz.xaml'), [Text.Encoding]::UTF8))
 $ui = @{}
-foreach ($n in 'Root', 'Logo', 'NavHome', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
+foreach ($n in 'Root', 'Logo', 'NavHome', 'NavMatches', 'PageMatches', 'MatchesBody', 'PageMatch', 'MatchBody', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
                'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 # Simge dosyasının adı bilerek 'ascendo.ico': Windows kısayol simgesini dosya yoluna göre hafızada tutar, eski yolda (ikon.ico) eski resmi göstermeyi sürdürür
@@ -296,6 +297,7 @@ function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; 
 
 . (Join-Path $AppDir 'sayfalar.ps1')
 . (Join-Path $AppDir 'koc.ps1')
+. (Join-Path $AppDir 'mac.ps1')
 . (Join-Path $AppDir 'his.ps1')
 # Yazi tipi dosyalari varsa (app\fontlar\*.ttf) pencere ve basliklar onu kullanir
 $fontDir = Join-Path $AppDir 'fontlar'
@@ -323,13 +325,14 @@ if ($ProfilOrnek) {
 }
 
 function Show-Page([string]$Name) {
-    foreach ($p in 'PageHome', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
+    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
     $st.Page = $Name; $st.AnimNext = $true; $swPage = [Diagnostics.Stopwatch]::StartNew()
-    $nav = @{ PageHome = 'NavHome'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageSettings = 'NavSettings' }[$Name]
+    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
         switch ($Name) {
             'PageHome' { Render-Home }
+            'PageMatches' { Render-Matches }
             'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live }
             'PageChamps' { Render-Champs }
             'PageSettings' { Render-Settings }
@@ -341,6 +344,7 @@ function Show-Page([string]$Name) {
     $ui[$Name].ScrollToTop()
 }
 $ui.NavHome.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageHome' } })
+$ui.NavMatches.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageMatches' } })
 $ui.NavLive.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageLive' } })
 $ui.NavChamps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageChamps' } })
 $ui.NavSettings.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageSettings' } })
@@ -410,7 +414,7 @@ function Start-Profile {
             if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $o[$kv[0]] = @($x) } catch { } }
         }
         $o
-    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome' -and (Get-HomeSig) -ne $st.HomeSig) { Render-Home } }
+    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ((Get-HomeSig) -ne $st.HomeSig) { if ($st.Page -eq 'PageHome') { Render-Home } elseif ($st.Page -eq 'PageMatches') { $st.HomeSig = Get-HomeSig; Render-Matches } } }
 }
 
 # --- Data Dragon: sürüm, Türkçe isimler, simgeler ----------------------------------------------------
@@ -493,7 +497,7 @@ function Start-Prefetch {
     }
 }
 function Invoke-Rerender {
-    switch ($st.Page) { 'PageHome' { Render-Home } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageSettings' { Render-Settings } }
+    switch ($st.Page) { 'PageHome' { Render-Home } 'PageMatches' { Render-Matches } 'PageMatch' { Render-Match } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageSettings' { Render-Settings } }
 }
 
 # --- Motorlar: asistan ve oyun içi panel ---------------------------------------------------------------
@@ -606,19 +610,21 @@ function Step-Snapshot {
     if (($now - $snap.At).TotalSeconds -lt 1.5) { return }
     $snap.At = $now
     switch ($snap.Step) {
-        1 { Save-Shot 'ana-sayfa' $win.Content; Save-Shot 'ana-sayfa-tam' $ui.HomeBody; Show-Page 'PageLive' }
-        2 {
+        1 { Save-Shot 'ana-sayfa' $win.Content; Save-Shot 'ana-sayfa-tam' $ui.HomeBody; Show-Page 'PageMatches' }
+        2 { Save-Shot 'maclar' $win.Content; $ilk = @(Get-MacListe); if ($MacOrnek) { $ilk = @($ilk | Where-Object { [long]$_.id -eq $MacOrnek }) }; if ($ilk.Count) { Open-Mac ([long]$ilk[0].id) } }
+        3 { Save-Shot 'mac' $win.Content; Save-Shot 'mac-tam' $ui.MatchBody; Show-Page 'PageLive' }
+        4 {
             Save-Shot 'canli' $win.Content; Save-Shot 'canli-tam' $ui.LiveBody
             if ($CanliOrnek) {   # test kopyasında: aynı seçimi kilitlenmiş hâliyle de çiz
                 $f = Join-Path $DataDir 'son-secim.json'; $t = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) -replace '"locked":\s*false', '"locked": true'
                 [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $false)); $st.SelSig = ''; Render-Live
             }
         }
-        3 { if ($CanliOrnek) { Save-Shot 'canli-kilit-tam' $ui.LiveBody }; Show-Page 'PageChamps' }
-        4 { Save-Shot 'sampiyonlar' $win.Content; Open-Champ 64 'jungle' }
-        5 { Save-Shot 'sampiyon' $win.Content; Save-Shot 'sampiyon-tam' $ui.ChampBody; Show-Page 'PageSettings' }
-        6 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
-        7 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
+        5 { if ($CanliOrnek) { Save-Shot 'canli-kilit-tam' $ui.LiveBody }; Show-Page 'PageChamps' }
+        6 { Save-Shot 'sampiyonlar' $win.Content; Open-Champ 64 'jungle' }
+        7 { Save-Shot 'sampiyon' $win.Content; Save-Shot 'sampiyon-tam' $ui.ChampBody; Show-Page 'PageSettings' }
+        8 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
+        9 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
     }
     $snap.Step++
 }
@@ -671,7 +677,7 @@ function Step-HisTest {
             }
             5 { $ht.Cb.IsChecked = $true; Show-Page 'PageLive' }
             6 { $swc = [Diagnostics.Stopwatch]::StartNew(); Open-Champ 64 'jungle'; Write-AppLog "HisTest: şampiyon sayfası çizimi $($swc.ElapsedMilliseconds) ms, liste kuyruğu boş=$(-not $st.ChampQ)" }
-            7 { Show-Page 'PageChamps'; Show-Page 'PageSettings'; Show-Page 'PageHome' }   # ikinci açılış süreleri (resimler bellekte)
+            7 { Show-Page 'PageChamps'; Show-Page 'PageSettings'; Show-Page 'PageMatches'; $ht.MacMs = 0; foreach ($mg in @(Get-MacListe)) { $swm = [Diagnostics.Stopwatch]::StartNew(); Open-Mac ([long]$mg.id); $ht.MacMs = [Math]::Max([int]$ht.MacMs, [int]$swm.ElapsedMilliseconds) }; Write-AppLog "HisTest: $(@(Get-MacListe).Count) maç sayfası çizildi, en yavaşı $($ht.MacMs) ms"; Show-Page 'PageHome' }   # ikinci açılış süreleri (resimler bellekte)
             8 { Write-AppLog "HisTest tamam (hata: $($ht.Hata))"; $st.Quit = $true; if ($tray) { $tray.Visible = $false }; [Windows.Application]::Current.Shutdown() }
         }
     } catch { $ht.Hata++; Write-AppLog "HisTest HATA adım $($ht.Step): $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
