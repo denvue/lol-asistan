@@ -1,0 +1,24 @@
+# Yeni Ascendo surumu yayinlar (ASCII dosya). Kullanim:  powershell -ExecutionPolicy Bypass -File yayinla.ps1 -Surum 1.2
+# Yaptigi: program\surum.json'u (surum + her program dosyasinin SHA-256 ozeti) yazar, commit eder, v<surum> etiketi koyar, GitHub'a gonderir.
+# Kurulu uygulamalar bir sonraki acilista bu surumu kendiliginden alir.
+param([Parameter(Mandatory = $true)][string]$Surum, [switch]$Gonderme)
+$ErrorActionPreference = 'Stop'
+$kok = $PSScriptRoot
+$v = $null; if (-not [version]::TryParse($Surum, [ref]$v)) { throw "Surum numarasi gecersiz: $Surum (ornek: 1.2)" }
+$mf = Join-Path $kok 'program\surum.json'
+if (Test-Path $mf) { $eski = [version]((Get-Content $mf -Raw | ConvertFrom-Json).surum); if ($v -le $eski) { throw "Yeni surum ($Surum) yayindaki surumden ($eski) buyuk olmali." } }
+$kirli = @(git -C $kok status --porcelain | Where-Object { $_ -notmatch 'program/surum\.json' })
+if ($kirli.Count) { throw "Kaydedilmemis degisiklik var, once commit et:`n$($kirli -join "`n")" }
+$dosyalar = [ordered]@{}
+foreach ($f in @(git -C $kok ls-files program | Sort-Object)) {
+    $rel = $f.Substring('program/'.Length)
+    if ($rel -like 'data/*' -or $rel -eq 'surum.json') { continue }
+    $dosyalar[$rel] = (Get-FileHash (Join-Path $kok $f) -Algorithm SHA256).Hash
+}
+$json = [ordered]@{ surum = $Surum; tarih = (Get-Date -Format 'yyyy-MM-dd'); dosyalar = $dosyalar } | ConvertTo-Json
+[IO.File]::WriteAllText($mf, $json)   # BOM'suz
+git -C $kok add program/surum.json
+git -C $kok commit -q -m "Surum $Surum"
+git -C $kok tag "v$Surum"
+"Surum $Surum hazir: $($dosyalar.Count) dosya."
+if (-not $Gonderme) { git -C $kok push origin main "v$Surum" }

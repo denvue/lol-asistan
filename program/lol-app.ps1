@@ -6,6 +6,8 @@
   Ayarlar data\ayarlar.json'da; motorlar her birkaç saniyede bir okur.
 #>
 param(
+    [int]$Bekle = 0,         # güncelleme sonrası yeniden açılış: bu işlem kapanana kadar bekle
+    [switch]$GuncelleTest,   # test: geliştirme klasöründe de güncelleme kontrolü yap
     [long]$MacOrnek = 0,     # test: -Ekran ile birlikte, bu maçın analiz sayfasını çek
     [string]$Ekran = '',     # test: sayfaların görüntülerini bu klasöre kaydet ve çık
     [switch]$MotorYok,       # test: asistanı ve oyun içi paneli başlatma
@@ -25,6 +27,8 @@ $DdDir   = Join-Path $DataDir 'ddragon'
 New-Item -ItemType Directory -Force $ImgDir, $DdDir | Out-Null
 . (Join-Path $Root 'lcu-common.ps1')
 $AppVer = '1.0'
+try { $sv = [string]((Get-Content (Join-Path $Root 'surum.json') -Raw -ErrorAction Stop | ConvertFrom-Json).surum); if ($sv) { $AppVer = $sv } } catch { }
+if ($Bekle) { try { Wait-Process -Id $Bekle -Timeout 20 -ErrorAction SilentlyContinue } catch { } }
 
 # --- Tek kopya: ikinci açılış var olan pencereyi öne getirir ------------------------------------------
 $mutex = New-Object Threading.Mutex($false, 'Local\LoLAsistanUygulama')
@@ -270,6 +274,32 @@ function Step-Jobs {
 }
 $AppLog = Join-Path $DataDir 'uygulama.log'
 function Write-AppLog([string]$M) { try { Add-Content $AppLog ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $M) -Encoding UTF8 } catch { } }
+
+# --- Program güncellemesi ------------------------------------------------------------------------------
+# Açılışta GitHub'daki surum.json'a bakılır (arka planda). Yeni sürüm varsa indirilir, her dosyanın özeti doğrulanır,
+# data\guncelleme\hazir'a konur; uygulama dosyaları yerine koyup kendini yeniden açar. Geliştirme klasöründe (yanında .git olan) çalışmaz.
+$GuncelleBetik = Join-Path $Root 'surum-guncelle.ps1'
+$GuncelleAcik = (Test-Path $GuncelleBetik) -and -not $Ekran -and -not $HisTest -and ($GuncelleTest -or -not (Test-Path (Join-Path (Split-Path $Root -Parent) '.git')))
+function Start-Yeniden([switch]$Gizli) {
+    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'LoL Asistan\LoL Asistan.lnk'
+    $kisayolBizim = $false
+    if (-not $Gizli -and -not $GuncelleTest -and (Test-Path $lnk)) { try { $kisayolBizim = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments -like "*$Root*" } catch { } }
+    if ($kisayolBizim) { Start-Process $lnk; return }   # kısayoldan açılınca görev çubuğunda doğru simge görünür
+    $a = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$(Join-Path $Root 'lol-app.ps1')`" -Bekle $PID"
+    if ($Gizli) { $a += ' -Tepside' }; if ($MotorYok) { $a += ' -MotorYok' }; if ($GuncelleTest) { $a += ' -GuncelleTest' }
+    Start-Process powershell -ArgumentList $a -WindowStyle Hidden -WorkingDirectory $Root
+}
+function Install-Guncelleme {
+    $r = [string](& $GuncelleBetik -Kok $Root -Uygula)
+    if ($r -like 'UYGULANDI*') { Write-AppLog "Güncelleme kuruldu: $r"; try { Set-Content (Join-Path $DataDir 'guncellendi.txt') ($r -replace '^UYGULANDI ', '') } catch { }; return $true }
+    if ($r -ne 'YOK') { Write-AppLog "Güncelleme kurulamadı: $r" }
+    $false
+}
+if ($GuncelleAcik -and (Test-Path (Join-Path $DataDir 'guncelleme\hazir\surum.json')) -and (Install-Guncelleme)) {
+    try { $mutex.ReleaseMutex() } catch { }; try { $mutex.Close() } catch { }
+    Start-Yeniden -Gizli:$Tepside
+    return
+}
 
 # --- Pencere ------------------------------------------------------------------------------------------
 $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $AppDir 'arayuz.xaml'), [Text.Encoding]::UTF8))
@@ -706,5 +736,18 @@ if (-not $Tepside -or $Ekran) { $win.Show() }
 Show-Page 'PageHome'
 $timer.Start()
 Write-AppLog "Uygulama açıldı (sürüm $AppVer)."
+$gt = Join-Path $DataDir 'guncellendi.txt'
+if (Test-Path $gt) { try { Show-Toast "Ascendo $((Get-Content $gt -Raw).Trim()) sürümüne güncellendi" 5 } catch { }; Remove-Item $gt -ErrorAction SilentlyContinue }
+if ($GuncelleAcik) {
+    Start-Bg { param($Betik, $Kok) [string](& $Betik -Kok $Kok) } @($GuncelleBetik, $Root) {
+        param($r)
+        Write-AppLog "Güncelleme kontrolü: $r"
+        if ([string]$r -notlike 'HAZIR*') { return }
+        # Seçimde ya da maçtayken bölmeyiz: o zaman bir sonraki açılışta kurulur
+        if ($st.Phase -in 'ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect') { Write-AppLog 'Güncelleme hazır, maç bitince bir sonraki açılışta kurulacak.'; return }
+        if (Install-Guncelleme) { $st.Yeniden = $true; $st.YenidenGizli = -not $win.IsVisible; Exit-App }
+    }
+}
 [void]$app.Run()
-try { $mutex.ReleaseMutex() } catch { }
+try { $mutex.ReleaseMutex() } catch { }; try { $mutex.Close() } catch { }
+if ($st.Yeniden) { Start-Yeniden -Gizli:([bool]$st.YenidenGizli) }
