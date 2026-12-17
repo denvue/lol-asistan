@@ -915,6 +915,7 @@ function Render-Settings {
     [void](Add-Kid $s3 (New-Head 'Uygulama' '' '0,0,0,18'))
     [void](Add-Kid $s3 (New-ToggleRow 'startWithWindows' 'Windows açılışında başlat' 'Bilgisayar açılınca tepside sessizce başlar.'))
     [void](Add-Kid $s3 (New-ToggleRow 'uiSounds' 'Arayüz sesleri' 'Bir şeyin üzerine gelince ve tıklayınca kısa, yumuşak sesler. Ses, imlecin ekrandaki yerine göre sağdan ya da soldan gelir.'))
+    [void](Add-Kid $s3 (New-ToggleRow 'autoUpdate' 'Otomatik güncelle' 'Birkaç saatte bir GitHub''daki yeni sürüme bakar. Yeni sürüm varsa indirir; maçta ya da şampiyon seçiminde değilken kendini günceller ve yeniden açılır.'))
     [void](Add-Kid $s3 (New-ToggleRow 'uiAnim' 'Animasyonlar' 'Sayfa geçişleri, dolan çubuklar ve yumuşak renk geçişleri.'))
     [void](Add-Kid $s3 (New-ToggleRow 'toTray' 'Kapatınca tepside çalışsın' 'Pencereyi kapatınca otomatik kabul ve öneriler arka planda sürer. Tamamen çıkmak için tepsi simgesine sağ tıkla > Çıkış.'))
     [void](Add-Kid $b (New-Card $s3 '0,0,0,16' '24'))
@@ -951,7 +952,9 @@ function Render-Settings {
     [void](Add-Kid $b (New-Card $s6 '0,0,0,16' '24'))
 
     $s5 = New-Stack 'Vertical'
-    [void](Add-Kid $s5 (New-Head "Ascendo $AppVer" '' '0,0,0,10'))
+    $surumF = Join-Path $Root 'surum.txt'
+    $surumK = if (Test-Path $surumF) { ' · ' + ((Get-Content $surumF -Raw).Trim() -replace '^(.{7}).*$', '$1') } else { '' }
+    [void](Add-Kid $s5 (New-Head "Ascendo $AppVer$surumK" '' '0,0,0,10'))
     [void](Add-Kid $s5 (New-Wrap 'İstatistikler: lolalytics.com. İsimler ve simgeler: Riot Data Dragon. Sadece Riot''un resmi yerel arayüzlerini kullanır; oyun dosyalarına ve belleğe dokunmaz, senin yerine şampiyon seçmez.' 12 $C.Sub '0,0,0,8'))
     [void](Add-Kid $s5 (New-Wrap 'Ascendo, Riot Games tarafından onaylanmamıştır ve Riot Games''in ya da League of Legends''ın yapımında veya yönetiminde resmi olarak yer alan kimselerin görüşlerini yansıtmaz. League of Legends ve Riot Games, Riot Games, Inc.''in ticari markalarıdır.' 11 $C.Muted))
     [void](Add-Kid $b (New-Card $s5 '0,0,0,16' '24'))

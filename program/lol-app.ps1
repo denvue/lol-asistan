@@ -49,7 +49,7 @@ $LaneTr = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişanc�
 $AyarFile = Join-Path $DataDir 'ayarlar.json'
 $AyarDef = [ordered]@{ autoAccept = $true; autoRunes = $true; itemSets = $true; selectCard = $true; beep = $true; autoLive = $true
                        scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true
-                       startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true }
+                       startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true; autoUpdate = $true }
 $Ayar = [ordered]@{}; foreach ($k in $AyarDef.Keys) { $Ayar[$k] = $AyarDef[$k] }
 $saved = Read-J $AyarFile
 if ($saved) { foreach ($k in @($saved.Keys)) { if ($Ayar.Contains($k)) { $Ayar[$k] = [bool]$saved[$k] } } }
@@ -290,7 +290,8 @@ $st = @{ Page = 'PageHome'; Cred = $null; Ok = $false; Phase = ''; PollBusy = $f
          Live = $null; LiveBusy = $false; LiveAt = [datetime]::MinValue; SelSig = ''; LiveSig = ''
          ChampCid = 0; ChampLane = ''; ChampsLane = ''; Filter = ''; ToastUntil = [datetime]::MinValue
          TrayTip = $false; Quit = $false; EnginePids = @(); MainRole = ''; Prefetch = 'yok'; DdBusy = $false; UpdProc = $null; AbilBusy = @{}
-         UpdAt = [datetime]::MinValue; YamaAt = [datetime]::MinValue; YamaInfo = $null; EngineRestart = $false; NavLock = $false; SearchHits = @(); UpdText = $null }
+         UpdAt = [datetime]::MinValue; YamaAt = [datetime]::MinValue; YamaInfo = $null; EngineRestart = $false; NavLock = $false; SearchHits = @(); UpdText = $null
+         SurumAt = (Get-Date).AddHours(-3).AddMinutes(2); SurumBusy = $false; SurumHazir = $null }   # ilk sürüm denetimi açılıştan 2 dk sonra
 
 function Get-LivePhase { if ($OyunOrnek) { 'InProgress' } elseif ($CanliOrnek) { 'ChampSelect' } else { $st.Phase } }
 function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; $ui.Toast.Visibility = 'Visible'; $st.ToastUntil = (Get-Date).AddSeconds($Sec) }
@@ -568,6 +569,33 @@ function Exit-App {
 }
 $win.Add_Closing({ if (-not $st.Quit) { $_.Cancel = $true; Close-Main } })
 
+# --- Program güncellemesi: GitHub'daki son sürüm (surum-guncelle.ps1) ----------------------------------------
+function Start-SurumCheck {
+    $st.SurumAt = Get-Date; $st.SurumBusy = $true
+    Start-Bg { param($r) & (Join-Path $r 'surum-guncelle.ps1') -Hazirla } @($Root) {
+        param($r)
+        $st.SurumBusy = $false
+        $s = @($r)[0]
+        if (-not $s) { return }
+        if ($s.Durum -eq 'hazir') { $st.SurumHazir = $s; Write-AppLog "Yeni sürüm hazır ($(([string]$s.Sha).Substring(0, 7))); maç dışında uygulanacak." }
+        elseif ($s.Durum -in 'hata', 'atla') { Write-AppLog "Sürüm denetimi: $($s.Mesaj)" }
+    }
+}
+function Invoke-SurumUygula {
+    $s = $st.SurumHazir; $st.SurumHazir = $null
+    $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $a = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Root 'surum-guncelle.ps1')`" -Uygula -AppPid $PID -Sha $($s.Sha)"
+    if ($s.Klasor) { $a += " -Klasor `"$($s.Klasor)`"" }
+    if ($s.Tarih) { $a += " -Tarih $($s.Tarih)" }
+    if (-not $win.IsVisible) { $a += ' -Tepside' }
+    try {
+        Start-Process $ps -ArgumentList $a -WindowStyle Hidden
+        Write-AppLog "Yeni sürüm uygulanıyor ($(([string]$s.Sha).Substring(0, 7))); uygulama yeniden açılacak."
+        if ($tray) { $tray.ShowBalloonTip(3000, 'Ascendo güncelleniyor', 'Yeni sürüm yükleniyor; birkaç saniye içinde yeniden açılacak.', 'Info') }
+        Exit-App
+    } catch { Write-AppLog "Güncelleme başlatılamadı: $($_.Exception.Message)" }
+}
+
 # --- Ana zamanlayıcı ---------------------------------------------------------------------------------
 $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -582,6 +610,8 @@ $timer.Add_Tick({
         if ($st.Page -eq 'PageLive' -and $win.IsVisible) { Update-LiveTick }
         if ($st.UpdProc) { Update-UpdateProgress }
         if (-not $Ekran -and ($now - $st.YamaAt).TotalHours -ge 6) { $st.YamaAt = $now; Start-YamaCheck }
+        if (-not $Ekran -and -not $HisTest -and $Ayar.autoUpdate -and -not $st.SurumBusy -and -not $st.SurumHazir -and ($now - $st.SurumAt).TotalHours -ge 3) { Start-SurumCheck }
+        if ($st.SurumHazir -and $Ayar.autoUpdate -and $st.Phase -notin 'ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect') { Invoke-SurumUygula; return }
         if ($st.EngineRestart -and $st.Phase -notin 'ChampSelect', 'GameStart', 'InProgress') { $st.EngineRestart = $false; Stop-Engines; $st.EnginePids = @(); Start-Engines }
         if ($Ekran) { Step-Snapshot }
         if ($HisTest) { Step-HisTest }

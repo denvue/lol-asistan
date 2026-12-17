@@ -12,3 +12,6 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Kurulu sürümün commit kimliği (kurulum paketi ve güncelleyici yazar)
+program/surum.txt
