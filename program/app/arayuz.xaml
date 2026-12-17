@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LoL Asistan" Width="1300" Height="830" MinWidth="1120" MinHeight="700"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
-        Background="#070A10" Foreground="#EDE8DC" FontFamily="Segoe UI" FontSize="13"
+        Background="#0E0E10" Foreground="#F5F5F6" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
@@ -20,7 +20,7 @@
                 <Thumb>
                   <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">
-                      <Border Background="#2A313D" CornerRadius="4" Margin="1,2"/>
+                      <Border Background="#34343A" CornerRadius="4" Margin="1,2"/>
                     </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
@@ -31,31 +31,52 @@
       </Setter>
     </Style>
 
-    <!-- Sol menü düğmesi -->
+    <!-- Sol menü düğmesi: yuvarlak köşeli kare içinde simge, altında adı. Üzerine gelince hafifçe büyür. -->
     <Style x:Key="Nav" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#9A9FA9"/>
+      <Setter Property="Foreground" Value="#8E8E99"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="GroupName" Value="nav"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Grid Height="64" Background="Transparent">
-              <Border x:Name="Hi" Margin="10,4" CornerRadius="4" Background="Transparent"/>
-              <Border x:Name="Bar" Width="2" HorizontalAlignment="Left" Margin="0,14" Background="#D0AE68" Visibility="Collapsed"/>
+            <Grid Height="76" Background="Transparent">
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe MDL2 Assets" FontSize="19" HorizontalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
-                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontSize="10.5" Margin="0,6,0,0" HorizontalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                <Grid x:Name="Box" Width="46" Height="46" HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                  <Grid.RenderTransform>
+                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                  </Grid.RenderTransform>
+                  <Border x:Name="Sel" CornerRadius="14" Background="#2B261A" Visibility="Collapsed"/>
+                  <Border x:Name="Hi" CornerRadius="14" Background="#16FFFFFF" Opacity="0"/>
+                  <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe MDL2 Assets" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                </Grid>
+                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontSize="10.5" FontWeight="SemiBold" Margin="0,5,0,0" HorizontalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
               </StackPanel>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Hi" Property="Background" Value="#151A22"/>
-                <Setter Property="Foreground" Value="#EDE8DC"/>
+                <Setter Property="Foreground" Value="#F5F5F6"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.07" Duration="0:0:0.16"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.07" Duration="0:0:0.16"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.24"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.24"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.24"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Hi" Property="Background" Value="#17140D"/>
-                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
-                <Setter Property="Foreground" Value="#D0AE68"/>
+                <Setter TargetName="Sel" Property="Visibility" Value="Visible"/>
+                <Setter Property="Foreground" Value="#D9B25A"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -65,23 +86,39 @@
 
     <!-- Hap şeklinde seçim (rol sekmeleri) -->
     <Style x:Key="Pill" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#9A9FA9"/>
+      <Setter Property="Foreground" Value="#A3A3AD"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,0,8,0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="B" CornerRadius="4" Padding="15,7" Background="#10151E" BorderBrush="#232A36" BorderThickness="1">
-              <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}" FontWeight="SemiBold" FontSize="12.5"/>
+            <Border x:Name="B" CornerRadius="18" Background="#18181B">
+              <Grid>
+                <Border x:Name="Hi" CornerRadius="18" Background="#14FFFFFF" Opacity="0"/>
+                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Margin="17,8" Foreground="{TemplateBinding Foreground}" FontWeight="Bold" FontSize="12.5"/>
+              </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#161C27"/>
+                <Setter Property="Foreground" Value="#F5F5F6"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.24"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#1B160C"/>
-                <Setter TargetName="B" Property="BorderBrush" Value="#D0AE68"/>
-                <Setter Property="Foreground" Value="#D0AE68"/>
+                <Setter TargetName="B" Property="Background" Value="#3A3A41"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -89,20 +126,38 @@
       </Setter>
     </Style>
 
-    <!-- Aç/kapa anahtarı -->
+    <!-- Aç/kapa anahtarı: topuz kayarak yer değiştirir -->
     <Style x:Key="Switch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="T" Width="44" Height="24" CornerRadius="12" Background="#2A313D">
-              <Ellipse x:Name="K" Width="18" Height="18" Fill="#AEB5C2" HorizontalAlignment="Left" Margin="3,0"/>
+            <Border x:Name="T" Width="44" Height="24" CornerRadius="12" Background="#34343A">
+              <Ellipse x:Name="K" Width="18" Height="18" Fill="#B4B4BC" HorizontalAlignment="Left" Margin="3,0">
+                <Ellipse.RenderTransform>
+                  <TranslateTransform X="0"/>
+                </Ellipse.RenderTransform>
+              </Ellipse>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="T" Property="Background" Value="#0AC8B9"/>
+                <Setter TargetName="T" Property="Background" Value="#D9B25A"/>
                 <Setter TargetName="K" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="K" Property="Fill" Value="#FFFFFF"/>
+                <Setter TargetName="K" Property="Fill" Value="#18181B"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="K" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-20" To="0" Duration="0:0:0.18"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="K" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="20" To="0" Duration="0:0:0.18"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="T" Property="Opacity" Value="0.4"/>
@@ -117,7 +172,7 @@
     <Style x:Key="WinBtn" TargetType="Button">
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="56"/>
-      <Setter Property="Foreground" Value="#9A9FA9"/>
+      <Setter Property="Foreground" Value="#A3A3AD"/>
       <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -127,8 +182,8 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#161C27"/>
-                <Setter Property="Foreground" Value="#EDE8DC"/>
+                <Setter TargetName="B" Property="Background" Value="#222226"/>
+                <Setter Property="Foreground" Value="#F5F5F6"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -153,20 +208,39 @@
       </Setter>
     </Style>
 
-    <!-- Düğmeler -->
+    <!-- Düğmeler: ana düğme beyaz hap, ikincil koyu hap -->
     <Style x:Key="Primary" TargetType="Button">
-      <Setter Property="Foreground" Value="#04211F"/>
+      <Setter Property="Foreground" Value="#0E0E10"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="B" Background="#0AC8B9" CornerRadius="4" Padding="18,9">
+            <Border x:Name="B" Background="#F5F5F6" CornerRadius="20" Padding="22,10" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform>
+                <ScaleTransform ScaleX="1" ScaleY="1"/>
+              </Border.RenderTransform>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#33DED0"/>
+                <Setter TargetName="B" Property="Background" Value="#FFFFFF"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="B" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.04" Duration="0:0:0.14"/>
+                      <DoubleAnimation Storyboard.TargetName="B" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.04" Duration="0:0:0.14"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="B" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.22"/>
+                      <DoubleAnimation Storyboard.TargetName="B" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.22"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="B" Property="Opacity" Value="0.45"/>
@@ -177,18 +251,34 @@
       </Setter>
     </Style>
     <Style x:Key="Ghost" TargetType="Button">
-      <Setter Property="Foreground" Value="#EDE8DC"/>
+      <Setter Property="Foreground" Value="#F5F5F6"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="B" Background="#161C27" BorderBrush="#2A313D" BorderThickness="1" CornerRadius="4" Padding="16,8">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            <Border x:Name="B" CornerRadius="20" Background="#26262B">
+              <Grid>
+                <Border x:Name="Hi" CornerRadius="20" Background="#16FFFFFF" Opacity="0"/>
+                <ContentPresenter Margin="18,9" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+              </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#232935"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Hi" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.24"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -198,17 +288,17 @@
 
     <!-- Arama kutusu -->
     <Style x:Key="Search" TargetType="TextBox">
-      <Setter Property="Foreground" Value="#EDE8DC"/>
-      <Setter Property="CaretBrush" Value="#0AC8B9"/>
+      <Setter Property="Foreground" Value="#F5F5F6"/>
+      <Setter Property="CaretBrush" Value="#D9B25A"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border x:Name="B" Background="#10151E" BorderBrush="#232A36" BorderThickness="1" CornerRadius="4" Height="38">
-              <Grid Margin="13,0">
-                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#626977" VerticalAlignment="Center"/>
-                <TextBlock x:Name="Ph" Text="Şampiyon ara..." Foreground="#626977" Margin="27,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <Border x:Name="B" Background="#18181B" BorderBrush="#00000000" BorderThickness="1" CornerRadius="20" Height="40">
+              <Grid Margin="16,0">
+                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#6E6E78" VerticalAlignment="Center"/>
+                <TextBlock x:Name="Ph" Text="Şampiyon ara..." Foreground="#6E6E78" Margin="27,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                 <ScrollViewer x:Name="PART_ContentHost" Margin="24,0,0,0" VerticalAlignment="Center"/>
               </Grid>
             </Border>
@@ -217,7 +307,7 @@
                 <Setter TargetName="Ph" Property="Visibility" Value="Visible"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="B" Property="BorderBrush" Value="#0AC8B9"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="#D9B25A"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -226,46 +316,47 @@
     </Style>
 
     <Style TargetType="ToolTip">
-      <Setter Property="Background" Value="#161C27"/>
-      <Setter Property="Foreground" Value="#EDE8DC"/>
-      <Setter Property="BorderBrush" Value="#2A313D"/>
+      <Setter Property="Background" Value="#222226"/>
+      <Setter Property="Foreground" Value="#F5F5F6"/>
+      <Setter Property="BorderBrush" Value="#34343A"/>
       <Setter Property="Padding" Value="9,5"/>
     </Style>
   </Window.Resources>
 
-  <Border x:Name="Root" BorderBrush="#2A2618" BorderThickness="1">
+  <Border x:Name="Root" BorderBrush="#232327" BorderThickness="1">
     <Border.Background>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#0B111B" Offset="0"/>
-        <GradientStop Color="#070A10" Offset="0.55"/>
-        <GradientStop Color="#05070B" Offset="1"/>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#121214" Offset="0"/>
+        <GradientStop Color="#0C0C0E" Offset="1"/>
       </LinearGradientBrush>
     </Border.Background>
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="86"/>
+        <ColumnDefinition Width="88"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
       <!-- Sol menü -->
-      <Grid Background="#B005070C">
+      <Grid Background="#0A0A0C">
         <Grid.RowDefinitions>
           <RowDefinition Height="76"/>
           <RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Image x:Name="Logo" Width="40" Height="40" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-        <StackPanel Grid.Row="1" Margin="0,6,0,0">
+        <Image x:Name="Logo" Width="40" Height="40" Visibility="Collapsed"/>
+        <Border Width="42" Height="42" CornerRadius="13" Background="#D9B25A" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <TextBlock Text="LA" FontWeight="Black" FontSize="15" Foreground="#0E0E10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Row="1" Margin="0,2,0,0">
           <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Content="Ana Sayfa" Tag="&#xE80F;" IsChecked="True"/>
           <Grid>
             <RadioButton x:Name="NavLive" Style="{StaticResource Nav}" Content="Canlı" Tag="&#xE7FC;"/>
-            <Ellipse x:Name="LiveDot" Width="8" Height="8" Fill="#3DD68C" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,24,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <Ellipse x:Name="LiveDot" Width="9" Height="9" Fill="#3DD68C" Stroke="#0A0A0C" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,18,0" Visibility="Collapsed" IsHitTestVisible="False"/>
           </Grid>
           <RadioButton x:Name="NavChamps" Style="{StaticResource Nav}" Content="Şampiyonlar" Tag="&#xE716;"/>
           <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" Content="Ayarlar" Tag="&#xE713;"/>
         </StackPanel>
-        <Border Grid.RowSpan="3" Width="1" HorizontalAlignment="Right" Background="#1A1D25"/>
-        <TextBlock Grid.Row="2" x:Name="PatchLbl" Foreground="#626977" FontSize="10.5" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+                <TextBlock Grid.Row="2" x:Name="PatchLbl" Foreground="#6E6E78" FontSize="10.5" HorizontalAlignment="Center" Margin="0,0,0,16"/>
       </Grid>
 
       <!-- Sağ taraf -->
@@ -281,21 +372,27 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <TextBox x:Name="SearchBox" Style="{StaticResource Search}" Width="400" Margin="28,0,0,0" VerticalAlignment="Center"/>
-          <Border Grid.Column="2" CornerRadius="4" Background="#10151E" BorderBrush="#232A36" BorderThickness="1" Padding="13,6" Margin="0,0,12,0" VerticalAlignment="Center">
+          <Border Grid.Column="2" CornerRadius="17" Background="#18181B" Padding="14,7" Margin="0,0,14,0" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal">
-              <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#626977" VerticalAlignment="Center"/>
-              <TextBlock x:Name="StatusText" Text="İstemci bekleniyor" Margin="9,0,0,0" Foreground="#9A9FA9" FontSize="12"/>
+              <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#6E6E78" VerticalAlignment="Center"/>
+              <TextBlock x:Name="StatusText" Text="İstemci bekleniyor" Margin="9,0,0,0" Foreground="#A3A3AD" FontSize="12" FontWeight="SemiBold"/>
             </StackPanel>
           </Border>
-          <StackPanel Grid.Column="3" Orientation="Horizontal">
+          <StackPanel x:Name="ProfBox" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,10,0" Visibility="Collapsed">
+            <TextBlock x:Name="ProfName" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ProfTag" Foreground="#6E6E78" FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center"/>
+            <Border x:Name="ProfIcon" Width="34" Height="34" CornerRadius="17" Margin="12,0,0,0" Background="#26262B"/>
+          </StackPanel>
+          <StackPanel Grid.Column="4" Orientation="Horizontal">
             <Button x:Name="BtnMin" Style="{StaticResource WinBtn}" Content="&#xE921;" ToolTip="Küçült"/>
             <Button x:Name="BtnMax" Style="{StaticResource WinBtn}" Content="&#xE922;" ToolTip="Büyüt"/>
             <Button x:Name="BtnClose" Style="{StaticResource CloseBtn}" Content="&#xE8BB;" ToolTip="Kapat"/>
           </StackPanel>
           <Popup x:Name="SearchPop" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" VerticalOffset="8" AllowsTransparency="True" StaysOpen="False">
-            <Border x:Name="SearchPopBody" Background="#10151E" BorderBrush="#2A313D" BorderThickness="1" CornerRadius="4" Width="400" Padding="6" Margin="0,0,14,14">
+            <Border x:Name="SearchPopBody" Background="#18181B" BorderBrush="#34343A" BorderThickness="1" CornerRadius="16" Width="400" Padding="6" Margin="0,0,14,14">
               <Border.Effect>
                 <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.55" Color="Black"/>
               </Border.Effect>
@@ -320,8 +417,8 @@
           <ScrollViewer x:Name="PageSettings" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel x:Name="SettingsBody" Margin="28,10,28,28" MaxWidth="920" HorizontalAlignment="Left"/>
           </ScrollViewer>
-          <Border x:Name="Toast" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,28,28" Background="#161C27" BorderBrush="#2A313D" BorderThickness="1" CornerRadius="4" Padding="16,11" Visibility="Collapsed">
-            <TextBlock x:Name="ToastText" Foreground="#EDE8DC"/>
+          <Border x:Name="Toast" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,28,28" Background="#222226" BorderBrush="#34343A" BorderThickness="1" CornerRadius="14" Padding="16,11" Visibility="Collapsed">
+            <TextBlock x:Name="ToastText" Foreground="#F5F5F6"/>
           </Border>
         </Grid>
       </Grid>

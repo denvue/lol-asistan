@@ -11,6 +11,7 @@ param(
     [switch]$Tepside,        # Windows açılışında: pencereyi açmadan tepside başla
     [switch]$CanliOrnek,     # test: Canlı sayfasında son seçim dosyasını eski de olsa göster
     [string]$OyunOrnek = '', # test: oyun verisini bu JSON dosyasından oku (Live Client Data biçimi)
+    [switch]$HisTest,        # test: animasyon ve ses yollarını kendi kendine çalıştır (neredeyse sessiz), sonucu günlüğe yaz ve çık
     [string]$ProfilOrnek = '' # test: istemci kapalıyken profili ve maç arşivini bu klasörden oku (me.json, ranked.json, history.json, arsiv\)
 )
 $ErrorActionPreference = 'Stop'
@@ -28,7 +29,7 @@ $AppVer = '1.0'
 $mutex = New-Object Threading.Mutex($false, 'Local\LoLAsistanUygulama')
 $ownMutex = $false; try { $ownMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownMutex = $true }
 $showEvt = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, 'Local\LoLAsistanGoster')
-if (-not $ownMutex -and -not $Ekran) { [void]$showEvt.Set(); return }
+if (-not $ownMutex -and -not $Ekran -and -not $HisTest) { [void]$showEvt.Set(); return }
 
 # --- Veriler ------------------------------------------------------------------------------------------
 $JS = New-Object Web.Script.Serialization.JavaScriptSerializer; $JS.MaxJsonLength = [int]::MaxValue
@@ -47,7 +48,7 @@ $LaneTr = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişanc�
 $AyarFile = Join-Path $DataDir 'ayarlar.json'
 $AyarDef = [ordered]@{ autoAccept = $true; autoRunes = $true; itemSets = $true; selectCard = $true; beep = $true; autoLive = $true
                        scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true
-                       startWithWindows = $false; toTray = $true }
+                       startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true }
 $Ayar = [ordered]@{}; foreach ($k in $AyarDef.Keys) { $Ayar[$k] = $AyarDef[$k] }
 $saved = Read-J $AyarFile
 if ($saved) { foreach ($k in @($saved.Keys)) { if ($Ayar.Contains($k)) { $Ayar[$k] = [bool]$saved[$k] } } }
@@ -60,39 +61,47 @@ function Get-Br([string]$Hex) {
     if (-not $BrCache.ContainsKey($Hex)) { $b = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($Hex)); $b.Freeze(); $BrCache[$Hex] = $b }
     $BrCache[$Hex]
 }
-$C = @{ Bg = '#070A10'; Card = '#10151E'; CardHi = '#161C27'; Line = '#222834'; Text = '#EDE8DC'; Sub = '#9A9FA9'; Muted = '#626977'
-        Accent = '#0AC8B9'; Gold = '#D0AE68'; Win = '#3DD68C'; Loss = '#F0545C'; Warn = '#F5B342' }
+$C = @{ Bg = '#0E0E10'; Card = '#18181B'; CardHi = '#222226'; Line = '#2A2A2F'; Text = '#F5F5F6'; Sub = '#A3A3AD'; Muted = '#6E6E78'
+        Accent = '#D9B25A'; Gold = '#D9B25A'; Win = '#3DD68C'; Loss = '#F0545C'; Warn = '#F5B342' }
 
-function New-T([string]$Text, [double]$Size = 13, [string]$Color = '#EDE8DC', [string]$Weight = 'Normal', [string]$Margin = '0') {
+function New-T([string]$Text, [double]$Size = 13, [string]$Color = '#F5F5F6', [string]$Weight = 'Normal', [string]$Margin = '0') {
     $t = New-Object Windows.Controls.TextBlock
     $t.Text = $Text; $t.FontSize = $Size; $t.Foreground = Get-Br $Color; $t.FontWeight = $Weight; $t.Margin = $Margin
     $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
     $t
 }
-# Basliklar serifli yazi tipiyle (Windows'ta hazir gelen Palatino Linotype); govde Segoe UI.
-$FontHead = New-Object Windows.Media.FontFamily 'Palatino Linotype, Cambria, Georgia'
+# Yazi: tek aile. app\fontlar klasorunde yazi tipi dosyalari varsa onlar, yoksa Segoe UI.
+$FontHead = New-Object Windows.Media.FontFamily 'Segoe UI'
 $TrCult = [Globalization.CultureInfo]'tr-TR'
-function New-H([string]$Text, [double]$Size = 20, [string]$Color = '#EDE8DC', [string]$Weight = 'Bold', [string]$Margin = '0') {
+function New-H([string]$Text, [double]$Size = 20, [string]$Color = '#F5F5F6', [string]$Weight = 'Bold', [string]$Margin = '0') {
     $t = New-T $Text $Size $Color $Weight $Margin; $t.FontFamily = $FontHead
-    [Windows.Documents.Typography]::SetNumeralStyle($t, 'Lining')
     if ($Size -ge 16) { [Windows.Media.TextOptions]::SetTextFormattingMode($t, 'Ideal') }
     $t
 }
-# Kucuk etiket: BUYUK HARF, harf arasi acik, basinda kucuk baklava.
+# Kucuk etiket: BUYUK HARF, kalin, harf arasi biraz acik.
 function ConvertTo-Etiket([string]$Text) { ($Text.ToUpper($TrCult).ToCharArray() -join [string][char]0x200A) }
 function New-Etiket([string]$Text, [string]$Margin = '0,0,0,10', [string]$Color = '') {
-    if (-not $Color) { $Color = $C.Gold }
-    $s = New-Stack 'Horizontal' $Margin
-    $d = New-Object Windows.Shapes.Rectangle; $d.Width = 5; $d.Height = 5; $d.Fill = Get-Br $Color; $d.Margin = '1,0,9,0'; $d.VerticalAlignment = 'Center'
-    $d.RenderTransformOrigin = '0.5,0.5'; $d.RenderTransform = New-Object Windows.Media.RotateTransform 45
-    [void]$s.Children.Add($d)
-    [void]$s.Children.Add((New-T (ConvertTo-Etiket $Text) 10.5 $Color 'SemiBold'))
-    $s
+    if (-not $Color) { $Color = $C.Sub }
+    New-T (ConvertTo-Etiket $Text) 11 $Color 'Bold' $Margin
 }
-function New-Wrap([string]$Text, [double]$Size = 12.5, [string]$Color = '#9A9FA9', [string]$Margin = '0') {
+# Buyuk gorsel (sampiyon resmi): simgelerden ayri, daha yuksek cozunurlukte acilir.
+function New-BmpBuyuk([string]$Src, [int]$Width = 760) {
+    if (-not $Src) { return $null }
+    $k = "b$Width|$Src"
+    if ($ImgCache.ContainsKey($k)) { return $ImgCache[$k] }
+    try {
+        $b = New-Object Windows.Media.Imaging.BitmapImage
+        $b.BeginInit(); $b.UriSource = New-Object Uri $Src; $b.DecodePixelWidth = $Width
+        if ($Src -notlike 'http*') { $b.CacheOption = 'OnLoad' }
+        $b.EndInit()
+        $ImgCache[$k] = $b
+        return $b
+    } catch { return $null }
+}
+function New-Wrap([string]$Text, [double]$Size = 12.5, [string]$Color = '#A3A3AD', [string]$Margin = '0') {
     $t = New-T $Text $Size $Color 'Normal' $Margin; $t.TextWrapping = 'Wrap'; $t.TextTrimming = 'None'; $t
 }
-function New-Glyph([string]$Code, [double]$Size = 14, [string]$Color = '#9A9FA9', [string]$Margin = '0') {
+function New-Glyph([string]$Code, [double]$Size = 14, [string]$Color = '#A3A3AD', [string]$Margin = '0') {
     $t = New-T ([string][char][Convert]::ToInt32($Code, 16)) $Size $Color 'Normal' $Margin; $t.FontFamily = 'Segoe MDL2 Assets'; $t
 }
 function New-Stack([string]$Orient = 'Vertical', [string]$Margin = '0') { $s = New-Object Windows.Controls.StackPanel; $s.Orientation = $Orient; $s.Margin = $Margin; $s }
@@ -108,41 +117,36 @@ function Add-Cell($Grid, $El, [int]$Col, [int]$Row = 0, [int]$Span = 1) {
     if ($Span -gt 1) { [Windows.Controls.Grid]::SetColumnSpan($El, $Span) }
     [void]$Grid.Children.Add($El); $El
 }
-# Kart: koyu lacivert zemin, sol ust kosesi altinla aydinlanan ince cerceve.
-$CardBg = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.ColorConverter]::ConvertFromString('#121824')), ([Windows.Media.ColorConverter]::ConvertFromString('#0C1018')), 90; $CardBg.Freeze()
-$CardEdge = New-Object Windows.Media.LinearGradientBrush
-$CardEdge.StartPoint = '0,0'; $CardEdge.EndPoint = '1,1'
-foreach ($gs in @(@('#8A7341', 0.0), @('#2A2F3A', 0.22), @('#1C212B', 1.0))) { $CardEdge.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString($gs[0])), $gs[1])) }
-$CardEdge.Freeze()
-function New-Card($Child, [string]$Margin = '0,0,0,16', [string]$Padding = '20') {
+function New-Card($Child, [string]$Margin = '0,0,0,16', [string]$Padding = '22') {
     $b = New-Object Windows.Controls.Border
-    $b.Background = $CardBg; $b.BorderBrush = $CardEdge; $b.BorderThickness = '1'; $b.CornerRadius = '4'
+    $b.Background = Get-Br $C.Card; $b.CornerRadius = '18'
     $b.Padding = $Padding; $b.Margin = $Margin; $b.Child = $Child
     $b
 }
-function New-Chip([string]$Text, [string]$Bg = '#161C27', [string]$Fg = '#9A9FA9', [string]$Margin = '0,0,6,0', [double]$Size = 11.5) {
+function New-Chip([string]$Text, [string]$Bg = '#222226', [string]$Fg = '#A3A3AD', [string]$Margin = '0,0,6,0', [double]$Size = 11.5) {
     $b = New-Object Windows.Controls.Border
-    $b.Background = Get-Br $Bg; $b.CornerRadius = '3'; $b.Padding = '8,3'; $b.Margin = $Margin; $b.VerticalAlignment = 'Center'
+    $b.Background = Get-Br $Bg; $b.CornerRadius = '8'; $b.Padding = '8,3'; $b.Margin = $Margin; $b.VerticalAlignment = 'Center'
     $b.Child = New-T $Text $Size $Fg 'SemiBold'
     $b
 }
 function New-Head([string]$Text, [string]$Sub = '', [string]$Margin = '0,0,0,14') {
     $s = New-Stack 'Vertical' $Margin
-    [void](Add-Kid $s (New-H $Text 16.5 $C.Text 'Bold'))
+    [void](Add-Kid $s (New-H $Text 16 $C.Text 'Bold'))
     if ($Sub) { [void](Add-Kid $s (New-T $Sub 12 $C.Muted 'Normal' '0,3,0,0')) }
     $s
 }
 function New-PageTitle([string]$Text, [string]$Sub = '') {
     $s = New-Stack 'Vertical' '0,4,0,20'
-    [void](Add-Kid $s (New-H $Text 28 $C.Text 'Bold'))
+    [void](Add-Kid $s (New-H $Text 28 $C.Text 'Black'))
     if ($Sub) { [void](Add-Kid $s (New-T $Sub 13 $C.Sub 'Normal' '0,4,0,0')) }
     $s
 }
 function Set-Hover($El, [string]$Normal, [string]$Hover) {
-    $El.Background = Get-Br $Normal; $El.Cursor = 'Hand'
-    $El.Resources['nb'] = Get-Br $Normal; $El.Resources['hb'] = Get-Br $Hover
-    $El.Add_MouseEnter({ $this.Background = $this.Resources['hb'] })
-    $El.Add_MouseLeave({ $this.Background = $this.Resources['nb'] })
+    $El.Cursor = 'Hand'
+    $El.Resources['nc'] = [Windows.Media.ColorConverter]::ConvertFromString($Normal); $El.Resources['hc'] = [Windows.Media.ColorConverter]::ConvertFromString($Hover)
+    $El.Background = New-Object Windows.Media.SolidColorBrush $El.Resources['nc']
+    $El.Add_MouseEnter({ Start-Renk $this 'hc' 110 })
+    $El.Add_MouseLeave({ Start-Renk $this 'nc' 240 })
 }
 
 # --- Riot Data Dragon: isimler ve simgeler (önbellekli) --------------------------------------------
@@ -192,9 +196,9 @@ function New-Bmp([string]$Src) {
     } catch { return $null }
 }
 # Yuvarlatılmış simge: şampiyonlarda kenar çerçevesi kırpılır
-function New-Icon([string]$Src, [double]$Size = 36, [string]$Radius = '4', [string]$Tip = '', [switch]$Crop, [string]$Margin = '0') {
+function New-Icon([string]$Src, [double]$Size = 36, [string]$Radius = '10', [string]$Tip = '', [switch]$Crop, [string]$Margin = '0') {
     $b = New-Object Windows.Controls.Border
-    $b.Width = $Size; $b.Height = $Size; $b.CornerRadius = $Radius; $b.Margin = $Margin; $b.Background = Get-Br '#1E242E'; $b.VerticalAlignment = 'Center'
+    $b.Width = $Size; $b.Height = $Size; $b.CornerRadius = $Radius; $b.Margin = $Margin; $b.Background = Get-Br '#26262B'; $b.VerticalAlignment = 'Center'
     $bmp = New-Bmp $Src
     if ($bmp) {
         $ib = New-Object Windows.Media.ImageBrush $bmp; $ib.Stretch = 'UniformToFill'
@@ -215,14 +219,14 @@ function New-ChampIcon([int]$Cid, [double]$Size = 36, [string]$Radius = '9', [st
 }
 function Get-ItemName([int]$Id) { $x = $ItemsDb["$Id"]; if ($x) { [string]$x['name'] } else { "#$Id" } }
 function New-ItemIcon([int]$Id, [double]$Size = 36, [string]$Margin = '0', [string]$Tip = '') {
-    if ($Id -le 0) { $b = New-Icon $null $Size '8' '' -Margin $Margin; $b.Background = Get-Br '#171B23'; return $b }
+    if ($Id -le 0) { $b = New-Icon $null $Size '8' '' -Margin $Margin; $b.Background = Get-Br '#1A1A1E'; return $b }
     New-Icon (Get-ImgSrc 'item' "$Id") $Size '8' $(if ($Tip) { $Tip } else { Get-ItemName $Id }) -Margin $Margin
 }
 function New-RuneIcon([int]$Id, [double]$Size = 32, [string]$Margin = '0') {
     $r = $DD.Rune[$Id]; if (-not $r) { $r = $DD.Style[$Id] }
     $src = if ($r) { Get-ImgSrc 'rune' $r.Icon } else { $null }
     $i = New-Icon $src $Size ([string]($Size / 2)) $(if ($r) { $r.Name } else { "#$Id" }) -Margin $Margin
-    $i.Background = if ($i.Background -is [Windows.Media.ImageBrush]) { $i.Background } else { Get-Br '#1E242E' }
+    $i.Background = if ($i.Background -is [Windows.Media.ImageBrush]) { $i.Background } else { Get-Br '#26262B' }
     if ($i.Background -is [Windows.Media.ImageBrush]) { $i.Background.Stretch = 'Uniform' }
     $i
 }
@@ -237,7 +241,7 @@ function Format-N($v) {
     if ($n -ge 1000) { return ($n / 1000).ToString('0.#', [Globalization.CultureInfo]'tr-TR') + ' B' }
     [string][int]$n
 }
-function Get-WrColor([double]$Wr) { if ($Wr -ge 52) { '#3DD68C' } elseif ($Wr -ge 50.5) { '#8FE3B5' } elseif ($Wr -le 48) { '#F0545C' } elseif ($Wr -le 49.5) { '#F29A9E' } else { '#C9CED8' } }
+function Get-WrColor([double]$Wr) { if ($Wr -ge 52) { '#3DD68C' } elseif ($Wr -ge 50.5) { '#8FE3B5' } elseif ($Wr -le 48) { '#F0545C' } elseif ($Wr -le 49.5) { '#F29A9E' } else { '#D0D0D6' } }
 function ConvertTo-Fold([string]$S) {
     $s = $S.ToLower([Globalization.CultureInfo]'tr-TR')
     $s = $s.Replace('ı', 'i').Replace('ş', 's').Replace('ğ', 'g').Replace('ü', 'u').Replace('ö', 'o').Replace('ç', 'c')
@@ -271,7 +275,7 @@ $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $App
 $ui = @{}
 foreach ($n in 'Root', 'Logo', 'NavHome', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
-               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText') { $ui[$n] = $win.FindName($n) }
+               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 $iconPath = Join-Path $Root 'ikon.ico'
 if (Test-Path (Join-Path $AppDir 'logo.png')) { $ui.Logo.Source = New-Bmp (Join-Path $AppDir 'logo.png') }
 if (Test-Path $iconPath) { try { $win.Icon = New-Object Windows.Media.Imaging.BitmapImage (New-Object Uri $iconPath) } catch { } }
@@ -289,6 +293,20 @@ function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; 
 
 . (Join-Path $AppDir 'sayfalar.ps1')
 . (Join-Path $AppDir 'koc.ps1')
+. (Join-Path $AppDir 'his.ps1')
+# Yazi tipi dosyalari varsa (app\fontlar\*.ttf) pencere ve basliklar onu kullanir
+$fontDir = Join-Path $AppDir 'fontlar'
+if (@(Get-ChildItem $fontDir -Filter *.ttf -ErrorAction SilentlyContinue).Count) {
+    try { $FontHead = New-Object Windows.Media.FontFamily ((New-Object Uri ($fontDir + '\')), ('./#' + (Get-Content (Join-Path $fontDir 'aile.txt') -ErrorAction Stop | Select-Object -First 1).Trim())); $win.FontFamily = $FontHead } catch { Write-AppLog "Yazı tipi yüklenemedi: $($_.Exception.Message)" }
+}
+function Update-ProfChip {
+    $me = if ($st.Profile) { $st.Profile.Me } else { $null }
+    if (-not $me) { $ui.ProfBox.Visibility = 'Collapsed'; return }
+    $ui.ProfName.Text = [string]$me.gameName; $ui.ProfTag.Text = "#$($me.tagLine)"
+    $bmp = New-Bmp (Get-ImgSrc 'profileicon' ([string]$me.profileIconId))
+    if ($bmp) { $ib = New-Object Windows.Media.ImageBrush $bmp; $ib.Stretch = 'UniformToFill'; $ui.ProfIcon.Background = $ib }
+    $ui.ProfBox.Visibility = 'Visible'
+}
 # Maç arşivi diskteyse istemci kapalıyken de koç kartı görünsün
 foreach ($kv in @(@('Arsiv', 'index.json'), @('Lp', 'lp.json'))) {
     $f = Join-Path $DataDir (Join-Path 'arsiv' $kv[1])
@@ -303,7 +321,7 @@ if ($ProfilOrnek) {
 
 function Show-Page([string]$Name) {
     foreach ($p in 'PageHome', 'PageLive', 'PageChamps', 'PageChamp', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
-    $st.Page = $Name
+    $st.Page = $Name; $st.AnimNext = $true
     $nav = @{ PageHome = 'NavHome'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
@@ -314,6 +332,8 @@ function Show-Page([string]$Name) {
             'PageSettings' { Render-Settings }
         }
     } catch { Write-AppLog "$Name çizilemedi: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
+    Update-ProfChip
+    if ($Name -ne 'PageHome') { Start-Giris $ui[$Name].Content 0 10 }
     $ui[$Name].ScrollToTop()
 }
 $ui.NavHome.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageHome' } })
@@ -362,7 +382,7 @@ function Update-Status($R) {
     $ui.StatusText.Text = if (-not $st.Ok) { 'İstemci kapalı' } else { 'Bağlı · ' + $(if ($PhaseTr.ContainsKey($st.Phase)) { $PhaseTr[$st.Phase] } else { $st.Phase }) }
     $ui.LiveDot.Visibility = $(if ($st.Phase -in 'ChampSelect', 'InProgress') { 'Visible' } else { 'Collapsed' })
     if ($st.Ok -and -not $wasOk) { Start-Profile }
-    if (-not $st.Ok -and $wasOk) { $st.Profile = $null; if ($st.Page -eq 'PageHome') { Render-Home } }
+    if (-not $st.Ok -and $wasOk) { $st.Profile = $null; Update-ProfChip; if ($st.Page -eq 'PageHome') { Render-Home } }
     if ($st.Phase -ne $oldPhase) {
         if ($st.Phase -eq 'ChampSelect' -and $Ayar.autoLive -and $st.Page -ne 'PageLive') { Show-Page 'PageLive' }
         if ($oldPhase -in 'InProgress', 'WaitingForStats', 'PreEndOfGame' -and $st.Phase -in 'EndOfGame', 'None', 'Lobby') { $st.ProfAt = (Get-Date).AddSeconds(-50) }   # maç geçmişi birazdan yenilensin
@@ -386,7 +406,7 @@ function Start-Profile {
             if (Test-Path $f) { try { $x = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $o[$kv[0]] = @($x) } catch { } }
         }
         $o
-    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { $st.Profile = $r }; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome') { Render-Home } }
+    } @($Root, $st.Cred) { param($r) $st.ProfBusy = $false; if ($r -and $r.Me) { if (-not $st.Profile) { $st.AnimNext = $true }; $st.Profile = $r }; Update-ProfChip; if ($r -and $r.Arsiv) { $st.Arsiv = $r.Arsiv; $st.Lp = $r.Lp }; if ($st.Page -eq 'PageHome') { Render-Home } }
 }
 
 # --- Data Dragon: sürüm, Türkçe isimler, simgeler ----------------------------------------------------
@@ -474,7 +494,7 @@ function Invoke-Rerender {
 
 # --- Motorlar: asistan ve oyun içi panel ---------------------------------------------------------------
 function Start-Engines {
-    if ($MotorYok -or $Ekran) { return }
+    if ($MotorYok -or $Ekran -or $HisTest) { return }
     $procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine })
     foreach ($e in @(@{ F = 'lol-asistan.ps1'; Sta = ''; Log = 'asistan' }, @{ F = 'lol-overlay.ps1'; Sta = '-STA '; Log = 'panel' })) {
         if ($procs | Where-Object { $_.CommandLine -like "*$($e.F)*" }) { Write-AppLog "$($e.F) zaten çalışıyor."; continue }
@@ -556,6 +576,7 @@ $timer.Add_Tick({
         if (-not $Ekran -and ($now - $st.YamaAt).TotalHours -ge 6) { $st.YamaAt = $now; Start-YamaCheck }
         if ($st.EngineRestart -and $st.Phase -notin 'ChampSelect', 'GameStart', 'InProgress') { $st.EngineRestart = $false; Stop-Engines; $st.EnginePids = @(); Start-Engines }
         if ($Ekran) { Step-Snapshot }
+        if ($HisTest) { Step-HisTest }
     } catch { Write-AppLog "Zamanlayıcı hatası: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)" }
 })
 
@@ -598,16 +619,64 @@ function Step-Snapshot {
     $snap.Step++
 }
 
+# --- Test: animasyon ve ses yolları ---------------------------------------------------------------------
+$ht = @{ Step = 0; At = Get-Date; Start = Get-Date; Hata = 0 }
+function Find-Gorsel($Root, [scriptblock]$Test) {
+    $q = New-Object Collections.Queue; $q.Enqueue($Root)
+    while ($q.Count) {
+        $el = $q.Dequeue()
+        if (& $Test $el) { return $el }
+        if ($el -is [Windows.Media.Visual]) { for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) { $q.Enqueue([Windows.Media.VisualTreeHelper]::GetChild($el, $i)) } }
+    }
+    $null
+}
+function Step-HisTest {
+    $now = Get-Date
+    if (($now - $ht.At).TotalSeconds -lt 1.2) { return }
+    $ht.At = $now
+    if ($ht.Step -eq 0 -and (-not $st.SesHazir -or -not $DD.Ver)) {
+        if (($now - $ht.Start).TotalSeconds -lt 60) { return }
+        Write-AppLog "HisTest HATA: ses ya da veri hazır olmadı (ses=$($st.SesHazir))"; $st.Quit = $true; [Windows.Application]::Current.Shutdown(); return
+    }
+    try {
+        switch ($ht.Step) {
+            0 { [LaSes]::Build(0.0005); Write-AppLog "HisTest: ses hazır, animasyon=$(Test-Anim)"; Show-Page 'PageHome' }
+            1 { $st.SesSrc = $null; Invoke-SesUzerine $ui.NavChamps @(-0.9, 0.3); Invoke-SesTik $ui.NavChamps @(-0.9, 0.3); Show-Page 'PageChamps' }
+            2 {
+                $row = Find-Gorsel $ui.ChampsBody { param($e) $e -is [Windows.Controls.Border] -and $e.Resources.Contains('hc') }
+                if (-not $row) { throw 'üzerine gelinebilir satır bulunamadı' }
+                foreach ($ev in [Windows.Input.Mouse]::MouseEnterEvent, [Windows.Input.Mouse]::MouseLeaveEvent) { $a = New-Object Windows.Input.MouseEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0; $a.RoutedEvent = $ev; $row.RaiseEvent($a) }
+                Invoke-SesUzerine $row @(0.2, 0.5); Invoke-SesTik $row @(0.2, 0.5)
+                Show-Page 'PageSettings'
+            }
+            3 {
+                $cb = Find-Gorsel $ui.SettingsBody { param($e) $e -is [Windows.Controls.CheckBox] }
+                if (-not $cb) { throw 'anahtar bulunamadı' }
+                Invoke-SesUzerine $cb @(0.8, 0.4); Invoke-SesTik $cb @(0.8, 0.4)
+                $t = New-Object Windows.Controls.CheckBox; $t.Style = $win.Resources['Switch']; [void]$ui.SettingsBody.Children.Add($t); $ht.Cb = $t
+            }
+            4 { $ht.Cb.IsChecked = $true }
+            5 { $ht.Cb.IsChecked = $false; Show-Page 'PageLive' }
+            6 { Open-Champ 64 'jungle' }
+            7 { Show-Page 'PageHome' }
+            8 { Write-AppLog "HisTest tamam (hata: $($ht.Hata))"; $st.Quit = $true; if ($tray) { $tray.Visible = $false }; [Windows.Application]::Current.Shutdown() }
+        }
+    } catch { $ht.Hata++; Write-AppLog "HisTest HATA adım $($ht.Step): $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
+    $ht.Step++
+}
+
 # --- Başlat --------------------------------------------------------------------------------------------
 $app = New-Object Windows.Application
 $app.ShutdownMode = 'OnExplicitShutdown'
-$app.Add_DispatcherUnhandledException({ Write-AppLog "Hata: $($_.Exception.Message)"; $_.Handled = $true })
+$app.Add_DispatcherUnhandledException({ $ht.Hata++; Write-AppLog "Hata: $($_.Exception.Message)"; $_.Handled = $true })
 [void](Import-DDragon)
 Start-DDragon
 if ($DD.Ver) { Start-Prefetch }
 Start-Engines
+Start-Ses
 if ($Ayar.startWithWindows) { try { Set-Autostart $true } catch { } }
 if ($Ekran) { New-Item -ItemType Directory -Force $Ekran | Out-Null; $win.WindowStartupLocation = 'Manual'; $win.Left = -4000; $win.Top = 0; $win.ShowActivated = $false }
+if ($HisTest) { $win.WindowStartupLocation = 'Manual'; $win.Left = -4000; $win.Top = 0; $win.ShowActivated = $false }
 if (-not $Tepside -or $Ekran) { $win.Show() }
 Show-Page 'PageHome'
 $timer.Start()

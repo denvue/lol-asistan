@@ -1,5 +1,5 @@
-﻿# Koç ve ana sayfa. Ana sayfa üç soruya cevap verir: nereye gidiyorsun (Hedefin), bu hafta neye odaklan
-# (Bu hafta tek işin), son maçlarında nasıl gitti (Son maçların). Gerisi diğer sekmelerde.
+﻿# Koç ve ana sayfa. Ana sayfa üç soruya cevap verir: nereye gidiyorsun (hedef kartı ve durum kutuları), bu hafta neye odaklan
+# (Bu hafta tek işin), son maçlarında nasıl gitti (Son maçların). Pano düzeni: solda hedef ve alışkanlık, sağda maçlar.
 # Veri: st.Profile (istemci), st.Arsiv (lol-arsiv.ps1'in index'i), st.Lp (LP geçmişi).
 # lol-app.ps1 bu dosyayı sayfalar.ps1'den sonra dot-source eder.
 
@@ -90,177 +90,264 @@ function Get-KocOran($A) {
 function Get-KocRenk([double]$Fark) { if ($Fark -le 0) { $C.Win } elseif ($Fark -le 0.25) { $C.Warn } else { $C.Loss } }
 function Get-KocHedefYazi($D) { "Hedef: {0} {1}" -f $(if ($D.Yon -eq 'az') { 'en çok' } else { 'en az' }), (Format-K $D.Hedef $D.Dec) }
 
-function New-KocBar([double]$Oran, [string]$Renk) {
+# ---- Görsel parçalar -----------------------------------------------------------------------------------
+$KocBirim = @{ zincir = 'maç başı'; olum = 'ölüm / maç'; cs10 = '10. dk minyon'; gorus = 'görüş / dk' }
+$KocKisaAd = @{ zincir = 'Arka arkaya ölüm'; olum = 'Maç başı ölüm'; cs10 = '10. dakikada minyon'; gorus = 'Dakika başı görüş' }
+
+function New-KocBar([double]$Oran, [string]$Renk, [int]$DelayMs = -1) {
     $o = [Math]::Max(0.0, [Math]::Min(1.0, $Oran))
-    $g = New-Object Windows.Controls.Grid; $g.Height = 12; $g.Margin = '0,14,0,8'
-    $bg = New-Object Windows.Controls.Border; $bg.Height = 4; $bg.Background = Get-Br '#1B212C'; $bg.VerticalAlignment = 'Center'; [void]$g.Children.Add($bg)
-    $in = New-Grid @("$([Math]::Max(0.001, $o))*", 'Auto', "$([Math]::Max(0.001, 1 - $o))*")
-    $fill = New-Object Windows.Controls.Border; $fill.Height = 4; $fill.Background = Get-Br $Renk; $fill.VerticalAlignment = 'Center'; [void](Add-Cell $in $fill 0)
-    $tip = New-Object Windows.Shapes.Rectangle; $tip.Width = 8; $tip.Height = 8; $tip.Fill = Get-Br $Renk; $tip.Stroke = Get-Br '#0C1018'; $tip.StrokeThickness = 1; $tip.Margin = '-4,0,-4,0'; $tip.VerticalAlignment = 'Center'
-    $tip.RenderTransformOrigin = '0.5,0.5'; $tip.RenderTransform = New-Object Windows.Media.RotateTransform 45
-    [void](Add-Cell $in $tip 1)
+    $g = New-Object Windows.Controls.Grid; $g.Height = 8
+    $bg = New-Object Windows.Controls.Border; $bg.Background = Get-Br '#2A2A2F'; $bg.CornerRadius = '4'; [void]$g.Children.Add($bg)
+    $in = New-Grid @("$([Math]::Max(0.001, $o))*", "$([Math]::Max(0.001, 1 - $o))*")
+    $fill = New-Object Windows.Controls.Border; $fill.Background = Get-Br $Renk; $fill.CornerRadius = '4'; [void](Add-Cell $in $fill 0)
     [void]$g.Children.Add($in)
+    if ($DelayMs -ge 0) { Start-Dolum $in $DelayMs }
     $g
 }
-function New-KocBaslik([string]$Text) { New-Etiket $Text '0,0,0,12' }
-function New-KocIkili([string]$Sol, [string]$Sag, [string]$SolRenk = '', [string]$SagRenk = '') {
-    $g = New-Grid @('*', 'Auto')
-    [void](Add-Cell $g (New-T $Sol 12.5 $(if ($SolRenk) { $SolRenk } else { $C.Sub })) 0)
-    [void](Add-Cell $g (New-T $Sag 12.5 $(if ($SagRenk) { $SagRenk } else { $C.Muted })) 1)
+# Halka gösterge: hedefe ne kadar yakın olduğunu gösterir, ortasında değer yazar.
+function New-KocHalka([double]$Oran, [string]$Renk, [string]$Buyuk, [string]$Kucuk, [double]$Size = 116) {
+    $o = [Math]::Max(0.0, [Math]::Min(1.0, $Oran)); $t = 9.0
+    $g = New-Object Windows.Controls.Grid; $g.Width = $Size; $g.Height = $Size
+    $bg = New-Object Windows.Shapes.Ellipse; $bg.Stroke = Get-Br '#2A2A2F'; $bg.StrokeThickness = $t; [void]$g.Children.Add($bg)
+    $cev = [Math]::PI * ($Size - $t) / $t
+    $fg = New-Object Windows.Shapes.Ellipse; $fg.Stroke = Get-Br $Renk; $fg.StrokeThickness = $t; $fg.StrokeDashCap = 'Round'
+    $dc = New-Object Windows.Media.DoubleCollection; $dc.Add([Math]::Max(0.001, $o * $cev - 1)); $dc.Add($cev * 2); $fg.StrokeDashArray = $dc
+    $fg.RenderTransformOrigin = '0.5,0.5'; $fg.RenderTransform = New-Object Windows.Media.RotateTransform -90
+    [void]$g.Children.Add($fg)
+    $s = New-Stack 'Vertical'; $s.VerticalAlignment = 'Center'; $s.HorizontalAlignment = 'Center'
+    $b = New-H $Buyuk 27 $C.Text 'Black'; $b.HorizontalAlignment = 'Center'; [void](Add-Kid $s $b)
+    $k = New-T $Kucuk 10.5 $C.Sub 'SemiBold' '0,1,0,0'; $k.HorizontalAlignment = 'Center'; [void](Add-Kid $s $k)
+    [void]$g.Children.Add($s)
     $g
+}
+# Etiket üstte, değer altta
+function New-KocCift([string]$Etiket, [string]$Deger, [string]$Renk = '', [string]$Margin = '0,0,34,0') {
+    $s = New-Stack 'Vertical' $Margin
+    [void](Add-Kid $s (New-T $Etiket 11.5 $C.Sub))
+    [void](Add-Kid $s (New-H $Deger 15 $(if ($Renk) { $Renk } else { $C.Text }) 'Bold' '0,3,0,0'))
+    $s
+}
+# Bir rengin soluk tonundan zemine geçen yatay dolgu
+function New-KocTon([string]$Renk, [int]$Alfa, [switch]$Sagda, [string]$Zemin = '#1F1F23') {
+    $c = [Windows.Media.ColorConverter]::ConvertFromString($Renk); $ton = [Windows.Media.Color]::FromArgb([byte]$Alfa, $c.R, $c.G, $c.B)
+    $z = [Windows.Media.ColorConverter]::ConvertFromString($Zemin)
+    $br = if ($Sagda) { New-Object Windows.Media.LinearGradientBrush $z, $ton, 0.0 } else { New-Object Windows.Media.LinearGradientBrush $ton, $z, 0.0 }
+    $br.Freeze(); $br
+}
+function New-KocKutu([string]$Etiket, [string]$Buyuk, [string]$Alt, [string]$Renk = '') {
+    $s = New-Stack 'Vertical'; $s.VerticalAlignment = 'Center'
+    [void](Add-Kid $s (New-Etiket $Etiket '0,0,0,8'))
+    [void](Add-Kid $s (New-H $Buyuk 27 $(if ($Renk) { $Renk } else { $C.Text }) 'Black'))
+    if ($Alt) { [void](Add-Kid $s (New-Wrap $Alt 12 $C.Sub '0,5,0,0')) }
+    New-Card $s '0' '20'
 }
 
-# ---- Hedefin -----------------------------------------------------------------------------------------
-function Add-KocHedef($Body, $P) {
+# Derece: istemci açıksa oradan, kapalıysa LP geçmişindeki son kayıttan
+function Get-KocDerece($P) {
     $q = $null
     if ($P -and $P.Rank) { if ($P.Rank.queueMap) { $q = $P.Rank.queueMap.RANKED_SOLO_5x5 }; if (-not $q) { $q = @($P.Rank.queues | Where-Object { $_.queueType -eq 'RANKED_SOLO_5x5' })[0] } }
-    $hc = New-Stack 'Vertical'
-    [void](Add-Kid $hc (New-KocBaslik 'HEDEFİN'))
-    if (-not ($q -and $q.tier -and [string]$q.tier -notin 'NONE', '')) {
-        if (-not ($P -and $P.Me)) { return }
-        [void](Add-Kid $hc (New-H 'Yerleştirme maçlarını bitir' 26))
-        [void](Add-Kid $hc (New-Wrap 'Derecen belli olunca bir sonraki kademeye kalan yol burada görünür.' 13 $C.Sub '0,8,0,0'))
-        [void](Add-Kid $Body (New-Card $hc '0,0,0,16' '24')); return
+    if ($q -and $q.tier -and [string]$q.tier -notin 'NONE', '') {
+        return @{ Lig = [string]$q.tier; Kademe = [string]$q.division; Lp = [int]$q.leaguePoints; G = [int]$q.wins; M = [int]$q.losses
+                  EnLig = [string]$q.highestTier; EnKademe = [string]$q.highestDivision; Canli = $true }
     }
-    $lig = [string]$q.tier; $kad = [string]$q.division; $lp = [int]$q.leaguePoints
-    $renk = if ($TierRankColor.ContainsKey($lig)) { $TierRankColor[$lig] } else { $C.Accent }
-    $sonraki = Get-KocSonraki $lig $kad
-    $yz = $KocTrYuzde[(Get-KocAnahtar $lig $kad)]
-    $yzTxt = if ($null -ne $yz) { "TR'de üst %{0}" -f (Format-K $yz $(if ($yz -lt 10) { 1 } else { 0 })) } else { '' }
-    $ust = New-Grid @('*', 'Auto')
-    if ($sonraki) {
-        $kalan = [Math]::Max(0, 100 - $lp); $kz = Get-KocLpKazanc
-        $gal = [Math]::Max(1, [int][Math]::Ceiling($kalan / $kz))
-        $big = "{0}{1} {2}{3} galibiyet" -f (Get-KocLigAd $sonraki.Lig $sonraki.Kademe), $KocEk[[string]$sonraki.Kademe], $(if ($kalan -le 15) { '' } else { 'yaklaşık ' }), $gal
-        [void](Add-Cell $ust (New-H $big 26) 0)
-    } else {
-        [void](Add-Cell $ust (New-H ("{0} · {1} LP" -f (Get-KocLigAd $lig $kad), $lp) 26) 0)
+    $son = @($st.Lp | Where-Object { $_ -and $_.kuyruk -eq 'RANKED_SOLO_5x5' } | Select-Object -Last 1)[0]
+    if ($son -and $son.lig) {
+        return @{ Lig = [string]$son.lig; Kademe = [string]$son.kademe; Lp = [int]$son.lp; G = [int]$son.galibiyet; M = [int]$son.yenilgi
+                  EnLig = [string]$son.enYuksekLig; EnKademe = [string]$son.enYuksekKademe; Canli = $false }
     }
-    if ($yzTxt) { [void](Add-Cell $ust (New-H $yzTxt 16 $C.Gold 'Bold') 1) }
-    [void](Add-Kid $hc $ust)
-    if ($sonraki) {
-        [void](Add-Kid $hc (New-KocBar ($lp / 100.0) $renk))
-        [void](Add-Kid $hc (New-T ("{0} · {1} LP" -f (Get-KocLigAd $lig $kad), $lp) 12.5 $renk 'SemiBold'))
-    } else {
-        [void](Add-Kid $hc (New-T 'Bu ligde sıralama LP ile belirlenir.' 12.5 $C.Muted 'Normal' '0,8,0,0'))
-    }
-    [void](Add-Kid $Body (New-Card $hc '0,0,0,16' '24'))
+    $null
 }
 
-# ---- Bu hafta tek işin ---------------------------------------------------------------------------------
-function Add-KocAliskanlik($Body, $K) {
+# ---- Büyük hedef kartı: sıradaki kademe, kalan yol, arkada son oynadığın şampiyon ----------------------------
+function New-KocHedef($D, $K, [bool]$Anim) {
+    $root = New-Grid @('5*', '6*'); $root.MinHeight = 252
+    $son = @($K.Maclar | Sort-Object { [long]$_.zaman } -Descending | Select-Object -First 1)[0]
+    if ($son -and $DD.Champ.ContainsKey([int]$son.sampiyon)) {
+        $bmp = New-BmpBuyuk "https://ddragon.leagueoflegends.com/cdn/img/champion/centered/$($DD.Champ[[int]$son.sampiyon].Id)_0.jpg"
+        if ($bmp) {
+            $art = New-Object Windows.Controls.Border; $art.CornerRadius = '0,18,18,0'; [Windows.Controls.Grid]::SetColumn($art, 1)
+            $ib = New-Object Windows.Media.ImageBrush $bmp; $ib.Stretch = 'UniformToFill'; $art.Background = $ib
+            $mask = New-Object Windows.Media.LinearGradientBrush; $mask.StartPoint = '0,0'; $mask.EndPoint = '1,0'
+            foreach ($gs in @(@('#00000000', 0.0), @('#40000000', 0.30), @('#D9000000', 1.0))) { $mask.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString($gs[0])), $gs[1])) }
+            $art.OpacityMask = $mask
+            [void]$root.Children.Add($art)
+        }
+    }
+    $s = New-Stack 'Vertical' '28,24,28,24'; $s.VerticalAlignment = 'Center'; $s.HorizontalAlignment = 'Left'
+    if (-not $D) {
+        [void](Add-Kid $s (New-Etiket 'Hedefin'))
+        if ($st.Ok -or $st.Profile) {
+            [void](Add-Kid $s (New-H 'Yerleştirme maçlarını bitir' 30 $C.Text 'Black'))
+            [void](Add-Kid $s (New-Wrap 'Derecen belli olunca bir sonraki kademeye kalan yol burada görünür.' 13 $C.Sub '0,8,0,0'))
+        } else {
+            [void](Add-Kid $s (New-H 'League kapalı' 30 $C.Text 'Black'))
+            [void](Add-Kid $s (New-Wrap 'Açınca derecen ve yeni maçların buraya gelir.' 13 $C.Sub '0,8,0,0'))
+        }
+    } else {
+        $renk = if ($TierRankColor.ContainsKey($D.Lig)) { $TierRankColor[$D.Lig] } else { $C.Gold }
+        $sonraki = Get-KocSonraki $D.Lig $D.Kademe
+        $wp = New-Wrapp
+        if ($sonraki) {
+            $kalan = [Math]::Max(0, 100 - $D.Lp); $gal = [Math]::Max(1, [int][Math]::Ceiling($kalan / (Get-KocLpKazanc)))
+            $hr = if ($TierRankColor.ContainsKey($sonraki.Lig)) { $TierRankColor[$sonraki.Lig] } else { $C.Gold }
+            [void](Add-Kid $s (New-Etiket 'Sıradaki hedef' '0,0,0,6'))
+            [void](Add-Kid $wp (New-H (Get-KocLigAd $sonraki.Lig $sonraki.Kademe).ToUpper($TrCult) 46 $hr 'Black' '0,0,14,0'))
+            $yan = New-T (ConvertTo-Etiket ("{0}{1} galibiyet kaldı" -f $(if ($kalan -le 15) { '' } else { 'yaklaşık ' }), $gal)) 11.5 $C.Sub 'Bold' '0,0,0,11'; $yan.VerticalAlignment = 'Bottom'
+            [void](Add-Kid $wp $yan)
+        } else {
+            [void](Add-Kid $s (New-Etiket 'Derecen' '0,0,0,6'))
+            [void](Add-Kid $wp (New-H (Get-KocLigAd $D.Lig $D.Kademe).ToUpper($TrCult) 46 $renk 'Black' '0,0,14,0'))
+        }
+        [void](Add-Kid $s $wp)
+        $cz = New-Object Windows.Controls.Border; $cz.Height = 1; $cz.Width = 300; $cz.HorizontalAlignment = 'Left'; $cz.Background = Get-Br '#34343A'; $cz.Margin = '0,14,0,14'
+        [void](Add-Kid $s $cz)
+        $row = New-Stack 'Horizontal'
+        [void](Add-Kid $row (New-KocCift 'Şu an' (Get-KocLigAd $D.Lig $D.Kademe) $renk))
+        if ($sonraki) {
+            [void](Add-Kid $row (New-KocCift 'Lig puanı' ("{0} / 100" -f $D.Lp)))
+            [void](Add-Kid $row (New-KocCift 'Kalan' ("{0} LP" -f [Math]::Max(0, 100 - $D.Lp))))
+        } else { [void](Add-Kid $row (New-KocCift 'Lig puanı' ("{0} LP" -f $D.Lp))) }
+        [void](Add-Kid $s $row)
+        if ($sonraki) { $bar = New-KocBar ($D.Lp / 100.0) $renk $(if ($Anim) { 250 } else { -1 }); $bar.Width = 330; $bar.HorizontalAlignment = 'Left'; $bar.Margin = '0,18,0,0'; [void](Add-Kid $s $bar) }
+        if (-not $D.Canli) { [void](Add-Kid $s (New-T 'League kapalı. Son kayıtlı derecen.' 11.5 $C.Muted 'Normal' '0,10,0,0')) }
+    }
+    [Windows.Controls.Grid]::SetColumnSpan($s, 2); [void]$root.Children.Add($s)
+    $card = New-Object Windows.Controls.Border; $card.CornerRadius = '18'; $card.Background = Get-Br $C.Card; $card.Child = $root
+    $card
+}
+
+# ---- Bu hafta tek işin: halka + alışkanlık + diğer ölçüler ----------------------------------------------------
+function New-KocOlcu($O) {
+    $renk = Get-KocRenk $O.Fark
+    $g = New-Grid @('3', '*')
+    $strip = New-Object Windows.Controls.Border; $strip.Background = Get-Br $renk; $strip.CornerRadius = '2'; $strip.Margin = '0,9,0,9'; [void](Add-Cell $g $strip 0)
+    $s = New-Stack 'Vertical' '12,10,12,10'
+    [void](Add-Kid $s (New-T $KocKisaAd[$O.Def.Id] 11.5 $C.Sub))
+    $v = New-Stack 'Horizontal' '0,3,0,0'
+    [void](Add-Kid $v (New-H (Format-K $O.Ort $O.Def.Dec) 17 $C.Text 'Bold'))
+    [void](Add-Kid $v (New-T ("hedef {0}" -f (Format-K $O.Def.Hedef $O.Def.Dec)) 11.5 $C.Muted 'Normal' '8,3,0,0'))
+    [void](Add-Kid $s $v)
+    [void](Add-Cell $g $s 1)
+    $b = New-Object Windows.Controls.Border; $b.CornerRadius = '10'; $b.Background = New-KocTon $renk 34; $b.Child = $g
+    $b
+}
+function New-KocAliskanlik($K, [bool]$Anim) {
     $ac = New-Stack 'Vertical'
-    [void](Add-Kid $ac (New-KocBaslik 'BU HAFTA TEK İŞİN'))
+    [void](Add-Kid $ac (New-Etiket 'Bu hafta tek işin' '0,0,0,16'))
     if (-not $K.Liste.Count) {
         [void](Add-Kid $ac (New-H 'Birkaç maç oyna' 22))
         [void](Add-Kid $ac (New-Wrap ("Şu an {0} maçın kayıtlı. 5 maç olunca sana en çok kazandıracak tek şeyi burada söyleyeceğim." -f $K.Mac) 13 $C.Sub '0,8,0,0'))
-        [void](Add-Kid $Body (New-Card $ac '0,0,0,16' '24')); return
+        return (New-Card $ac '0' '26,22,26,22')
     }
-    $a = $K.Liste[0]; $d = $a.Def
-    if ($a.Fark -le 0) {
-        [void](Add-Kid $ac (New-H 'Hepsi hedefte, böyle devam' 22 $C.Win))
-        [void](Add-Kid $ac (New-Wrap 'Son maçlarında ölüm, minyon ve görüş hedefin üstünde.' 13 $C.Sub '0,8,0,0'))
-    } else {
-        [void](Add-Kid $ac (New-H $d.Ad 22))
-        [void](Add-Kid $ac (New-Wrap $d.Kisa 13 $C.Sub '0,8,0,0'))
-        [void](Add-Kid $ac (New-KocBar (Get-KocOran $a) (Get-KocRenk $a.Fark)))
-        [void](Add-Kid $ac (New-KocIkili ($d.Sende -f (Format-K $a.Ort $d.Dec)) (Get-KocHedefYazi $d)))
-    }
-    # Ayrıntı: tıklayınca açılır
-    $det = New-Stack 'Vertical' '0,12,0,0'; $det.Visibility = $(if ($st.KocAcik) { 'Visible' } else { 'Collapsed' })
-    if ($a.Fark -gt 0 -and $null -ne $a.Once) {
+    $a = $K.Liste[0]; $d = $a.Def; $tamam = $a.Fark -le 0
+    $ust = New-Grid @('Auto', '*')
+    [void](Add-Cell $ust (New-KocHalka (Get-KocOran $a) (Get-KocRenk $a.Fark) (Format-K $a.Ort $d.Dec) $KocBirim[$d.Id]) 0)
+    $tx = New-Stack 'Vertical' '26,0,0,0'; $tx.VerticalAlignment = 'Center'
+    $bas = New-H $(if ($tamam) { 'Hepsi hedefte, böyle devam' } else { $d.Ad }) 22 $(if ($tamam) { $C.Win } else { $C.Text }) 'Bold'; $bas.TextWrapping = 'Wrap'; $bas.TextTrimming = 'None'
+    [void](Add-Kid $tx $bas)
+    [void](Add-Kid $tx (New-Wrap $(if ($tamam) { 'Son maçlarında ölüm, minyon ve görüş hedefin üstünde.' } else { $d.Kisa }) 13 $C.Sub '0,6,0,14'))
+    $row = New-Stack 'Horizontal'
+    [void](Add-Kid $row (New-KocCift 'Şu an' (Format-K $a.Ort $d.Dec) (Get-KocRenk $a.Fark)))
+    [void](Add-Kid $row (New-KocCift 'Hedef' ("{0} {1}" -f $(if ($d.Yon -eq 'az') { 'en çok' } else { 'en az' }), (Format-K $d.Hedef $d.Dec))))
+    if ($null -ne $a.Once) {
         $iyi = if ($d.Yon -eq 'az') { $a.Son5 -le 0.85 * $a.Once } else { $a.Son5 -ge 1.15 * $a.Once }     # en az %15 fark yoksa gelişme sayma
-        [void](Add-Kid $det (New-T ("Son 5 maçta {0}, öncesinde {1}: {2}" -f (Format-K $a.Son5 $d.Dec), (Format-K $a.Once $d.Dec), $(if ($iyi) { 'iyiye gidiyor' } else { 'henüz düzelmedi' })) 12.5 $(if ($iyi) { $C.Win } else { $C.Sub }) 'Normal' '0,0,0,10'))
+        [void](Add-Kid $row (New-KocCift 'Son 5 maç' ("{0} · {1}" -f (Format-K $a.Son5 $d.Dec), $(if ($iyi) { 'iyiye gidiyor' } elseif ($tamam) { 'hedefte' } else { 'henüz düzelmedi' })) $(if ($iyi) { $C.Win } else { '' }) '0'))
     }
-    foreach ($o in @($K.Liste | Select-Object -Skip 1)) {
-        $r = New-KocIkili ($o.Def.Sende -f (Format-K $o.Ort $o.Def.Dec)) (Get-KocHedefYazi $o.Def) (Get-KocRenk $o.Fark); $r.Margin = '0,0,0,6'
-        [void](Add-Kid $det $r)
+    [void](Add-Kid $tx $row)
+    [void](Add-Cell $ust $tx 1)
+    [void](Add-Kid $ac $ust)
+    $diger = @($K.Liste | Select-Object -Skip 1)
+    if ($diger.Count) {
+        $cols = @(); for ($i = 0; $i -lt $diger.Count; $i++) { if ($i) { $cols += '12' }; $cols += '*' }
+        $og = New-Grid $cols '0,22,0,0'
+        for ($i = 0; $i -lt $diger.Count; $i++) { [void](Add-Cell $og (New-KocOlcu $diger[$i]) ($i * 2)) }
+        [void](Add-Kid $ac $og)
     }
     $ol = @($K.Maclar | ForEach-Object { $_.olumler } | Where-Object { $_ -and $_.bolge })
+    $not = "Son {0} maçına göre. Hedefler şimdilik genel değerler." -f $K.Mac
     if ($ol.Count -ge 10) {
         $top = $ol | Group-Object bolge | Sort-Object Count -Descending | Select-Object -First 1
         $hedef = @($ol | Where-Object { $_.hedefOncesi }).Count
-        $txt = "En çok öldüğün yer: {0} (%{1})." -f $KocBolgeTr[[string]$top.Name], [int](100.0 * $top.Count / $ol.Count)
-        if ($hedef) { $txt += " {0} ölümünün {1} tanesi rakip ejder ya da baron almadan hemen önce." -f $ol.Count, $hedef }
-        [void](Add-Kid $det (New-Wrap $txt 12.5 $C.Sub '0,6,0,0'))
+        $not = ("En çok öldüğün yer {0} (%{1}). " -f $KocBolgeTr[[string]$top.Name], [int](100.0 * $top.Count / $ol.Count)) + $(if ($hedef) { "{0} ölümünün {1} tanesi rakip ejder ya da baron almadan hemen önce. " -f $ol.Count, $hedef } else { '' }) + $not
     }
-    [void](Add-Kid $det (New-T ("Son {0} maçına göre. Hedefler şimdilik genel değerler." -f $K.Mac) 11.5 $C.Muted 'Normal' '0,8,0,0'))
-    $lnk = New-T $(if ($st.KocAcik) { 'Ayrıntıyı gizle' } else { 'Diğer ölçüleri göster' }) 12.5 $C.Accent 'Normal' '0,12,0,0'
-    $lnk.Cursor = [Windows.Input.Cursors]::Hand; $lnk.HorizontalAlignment = 'Left'; $lnk.Tag = $det
-    $lnk.Add_MouseLeftButtonUp({
-        $st.KocAcik = -not $st.KocAcik
-        $this.Tag.Visibility = $(if ($st.KocAcik) { 'Visible' } else { 'Collapsed' })
-        $this.Text = $(if ($st.KocAcik) { 'Ayrıntıyı gizle' } else { 'Diğer ölçüleri göster' })
-    })
-    [void](Add-Kid $ac $lnk); [void](Add-Kid $ac $det)
-    [void](Add-Kid $Body (New-Card $ac '0,0,0,16' '24'))
+    [void](Add-Kid $ac (New-Wrap $not 11.5 $C.Muted '0,16,0,0'))
+    New-Card $ac '0' '26,22,26,22'
 }
 
 # ---- Son maçların: her maça koçun tek yorumu ----------------------------------------------------------
-function Add-KocMaclar($Body, $K, $P) {
-    $games = @($K.Maclar | Sort-Object { [long]$_.zaman } -Descending | Select-Object -First 5)
+function New-KocMaclar($K, [bool]$Anim) {
     $mc = New-Stack 'Vertical'
-    [void](Add-Kid $mc (New-KocBaslik 'SON MAÇLARIN'))
+    [void](Add-Kid $mc (New-Etiket 'Son maçların' '0,0,0,14'))
+    $games = @($K.Maclar | Sort-Object { [long]$_.zaman } -Descending | Select-Object -First 7)
     if (-not $games.Count) {
-        # Arşiv yoksa istemcinin maç geçmişine düş
-        $hist = @(); if ($P -and $P.Hist) { $hist = @($P.Hist.games.games | Sort-Object { [long]$_.gameCreation } -Descending | Select-Object -First 5) }
-        if (-not $hist.Count) { [void](Add-Kid $mc (New-T $(if ($st.Ok) { 'Maçların yükleniyor...' } else { 'League açılınca burada görünür.' }) 12.5 $C.Muted)) }
-        foreach ($g in $hist) { [void](Add-Kid $mc (New-MatchRow $g)) }
-        [void](Add-Kid $Body (New-Card $mc '0,0,0,16' '24')); return
+        [void](Add-Kid $mc (New-Wrap $(if ($st.Ok) { 'Maçların yükleniyor...' } else { 'League açılınca maçların burada görünür.' }) 12.5 $C.Muted))
+        return (New-Card $mc '0' '20,22,20,14')
     }
     $odak = if ($K.Liste.Count -and $K.Liste[0].Fark -gt 0) { $K.Liste[0].Def } else { $null }
     $i = 0
     foreach ($g in $games) {
-        $won = [bool]$g.kazandi
-        $row = New-Grid @('Auto', 'Auto', '*', 'Auto')
-        $dot = New-Object Windows.Shapes.Rectangle; $dot.Width = 7; $dot.Height = 7; $dot.RenderTransformOrigin = '0.5,0.5'; $dot.RenderTransform = New-Object Windows.Media.RotateTransform 45; $dot.Fill = Get-Br $(if ($won) { $C.Win } else { $C.Loss }); $dot.Margin = '2,0,14,0'; $dot.VerticalAlignment = 'Center'
-        $dot.ToolTip = $(if ($won) { 'Zafer' } else { 'Bozgun' })
-        [void](Add-Cell $row $dot 0)
-        [void](Add-Cell $row (New-ChampIcon ([int]$g.sampiyon) 32 '3' '0,0,12,0') 1)
-        $nm = New-Stack 'Horizontal'
-        [void](Add-Kid $nm (New-H (Get-CName ([int]$g.sampiyon)) 15 $C.Text 'Bold'))
-        [void](Add-Kid $nm (New-T ("{0}/{1}/{2}" -f $g.k, $g.d, $g.a) 12.5 $C.Sub 'Normal' '10,0,0,0'))
-        [void](Add-Cell $row $nm 2)
-        $yorum = ''; $yr = $C.Muted
+        $won = [bool]$g.kazandi; $renk = if ($won) { $C.Win } else { $C.Loss }
+        $row = New-Grid @('Auto', '*', 'Auto', '3')
+        [void](Add-Cell $row (New-ChampIcon ([int]$g.sampiyon) 38 '11' '12,10,12,10') 0)
+        $nm = New-Stack 'Vertical'; $nm.VerticalAlignment = 'Center'
+        [void](Add-Kid $nm (New-T (Get-CName ([int]$g.sampiyon)) 13.5 $C.Text 'Bold'))
+        $yorum = $(if ($won) { 'Zafer' } else { 'Bozgun' }); $yr = $C.Sub
         if ($odak) {
             if ($odak.Tasiyici -and -not (Test-KocTasiyici $g)) { $yorum = 'Destek maçı' }
             else {
                 $v = & $odak.Deger $g
                 $ok = if ($odak.Yon -eq 'az') { $v -le $odak.Hedef } else { $v -ge $odak.Hedef }
-                if ($ok) { $yorum = 'Hedefi tutturdun'; $yr = $C.Win } else { $yorum = $odak.MacKotu -f (Format-K $v $odak.MacDec); $yr = $(if ($won) { $C.Sub } else { $C.Loss }) }
+                if ($ok) { $yorum = 'Hedefi tutturdun'; $yr = $C.Win } else { $yorum = $odak.MacKotu -f (Format-K $v $odak.MacDec); $yr = $(if ($won) { $C.Sub } else { '#F29A9E' }) }
             }
         }
-        [void](Add-Cell $row (New-T $yorum 12.5 $yr) 3)
-        $wrap = New-Object Windows.Controls.Border; $wrap.Padding = '0,10'; $wrap.Child = $row
-        if ($i -gt 0) { $wrap.BorderBrush = Get-Br $C.Line; $wrap.BorderThickness = '0,1,0,0' }
-        [void](Add-Kid $mc $wrap); $i++
+        [void](Add-Kid $nm (New-T $yorum 11.5 $yr 'Normal' '0,2,0,0'))
+        [void](Add-Cell $row $nm 1)
+        $kd = New-Stack 'Vertical' '8,0,12,0'; $kd.VerticalAlignment = 'Center'
+        $kl = New-T 'K / D / A' 9.5 $C.Muted 'Bold'; $kl.HorizontalAlignment = 'Right'; [void](Add-Kid $kd $kl)
+        $kv = New-T ("{0} / {1} / {2}" -f $g.k, $g.d, $g.a) 12.5 $C.Text 'Bold' '0,2,0,0'; $kv.HorizontalAlignment = 'Right'; [void](Add-Kid $kd $kv)
+        [void](Add-Cell $row $kd 2)
+        $strip = New-Object Windows.Controls.Border; $strip.Background = Get-Br $renk; $strip.CornerRadius = '2'; $strip.Margin = '0,11,0,11'; [void](Add-Cell $row $strip 3)
+        $wrap = New-Object Windows.Controls.Border; $wrap.CornerRadius = '12'; $wrap.Margin = '0,0,0,8'; $wrap.Background = New-KocTon $renk 44 -Sagda; $wrap.Child = $row
+        $wrap.ToolTip = $(if ($won) { 'Zafer' } else { 'Bozgun' })
+        [void](Add-Kid $mc $wrap)
+        if ($Anim) { Start-Giris $wrap (260 + $i * 45) 8 }
+        $i++
     }
-    [void](Add-Kid $Body (New-Card $mc '0,0,0,16' '24'))
+    New-Card $mc '0' '20,22,20,14'
 }
 
-# ---- Ana sayfa -----------------------------------------------------------------------------------------
+# ---- Ana sayfa: solda hedef ve alışkanlık, ortada durum kutuları, sağda maçlar ---------------------------------
 function Render-Home {
     $b = $ui.HomeBody; $b.Children.Clear()
-    $P = $st.Profile
-    $top = New-Grid @('Auto', '*', 'Auto') '2,0,2,18'
-    if ($P -and $P.Me) {
-        $me = $P.Me
-        $ring = New-Object Windows.Controls.Border; $ring.BorderBrush = Get-Br $C.Gold; $ring.BorderThickness = '1.5'; $ring.CornerRadius = '23'; $ring.Padding = '2'; $ring.Margin = '0,0,14,0'
-        $ring.Child = New-Icon (Get-ImgSrc 'profileicon' ([string]$me.profileIconId)) 38 '19'
-        [void](Add-Cell $top $ring 0)
-        $nm = New-Stack 'Horizontal'
-        [void](Add-Kid $nm (New-H ([string]$me.gameName) 20))
-        [void](Add-Kid $nm (New-T " #$($me.tagLine)" 13 $C.Muted 'Normal' '4,3,0,0'))
-        [void](Add-Cell $top $nm 1)
-        [void](Add-Cell $top (New-T (ConvertTo-Etiket "Seviye $($me.summonerLevel)") 10.5 $C.Sub 'SemiBold') 2)
-    } else {
-        [void](Add-Cell $top (New-Icon (Join-Path $AppDir 'logo.png') 36 '18' -Margin '0,0,12,0') 0)
-        [void](Add-Cell $top (New-H $(if ($st.Ok) { 'Profil yükleniyor...' } else { 'League kapalı' }) 20) 1)
-        if (-not $st.Ok) { [void](Add-Cell $top (New-T 'Açınca derecen ve yeni maçların gelir' 12.5 $C.Muted) 2) }
+    $anim = [bool]$st.AnimNext; $st.AnimNext = $false
+    $P = $st.Profile; $D = Get-KocDerece $P; $K = Get-KocAliskanliklar
+    $hero = New-KocHedef $D $K $anim
+    $mid = New-Object Windows.Controls.Grid
+    foreach ($h in 1, 0, 1) {
+        $rd = New-Object Windows.Controls.RowDefinition
+        $rd.Height = if ($h) { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) } else { New-Object Windows.GridLength 16 }
+        [void]$mid.RowDefinitions.Add($rd)
     }
-    [void](Add-Kid $b $top)
-    Add-KocHedef $b $P
-    $k = Get-KocAliskanliklar
-    Add-KocAliskanlik $b $k
-    Add-KocMaclar $b $k $P
+    if ($D) {
+        $top = $D.G + $D.M
+        $sezon = if ($top) { New-KocKutu 'Bu sezon' ('%' + [int][Math]::Round(100.0 * $D.G / $top)) ("{0} galibiyet · {1} yenilgi" -f $D.G, $D.M) } else { New-KocKutu 'Bu sezon' '-' 'Henüz dereceli maç yok' }
+        $yz = $KocTrYuzde[(Get-KocAnahtar $D.Lig $D.Kademe)]
+        $en = if ($D.EnLig -and $D.EnLig -notin 'NONE', '') { "En yüksek: " + (Get-KocLigAd $D.EnLig $D.EnKademe) } else { '' }
+        $sira = New-KocKutu "TR sıralaması" $(if ($null -ne $yz) { "Üst %" + (Format-K $yz $(if ($yz -lt 10) { 1 } else { 0 })) } else { '-' }) $en $C.Gold
+    } else {
+        $sezon = New-KocKutu 'Bu sezon' '-' 'Dereceli maç oynayınca dolar'
+        $sira = New-KocKutu "TR sıralaması" '-' 'Derecen belli olunca görünür'
+    }
+    [void](Add-Cell $mid $sezon 0 0); [void](Add-Cell $mid $sira 0 2)
+    $hab = New-KocAliskanlik $K $anim; $hab.Margin = '0,16,0,0'
+    $mac = New-KocMaclar $K $anim
+    # Sol: üstte hedef + durum kutuları, altta alışkanlık. Sağ: maçlar, sol sütunla aynı boyda.
+    $ust = New-Grid @('*', '16', '232')
+    [void](Add-Cell $ust $hero 0); [void](Add-Cell $ust $mid 2)
+    $sol = New-Stack 'Vertical'
+    [void](Add-Kid $sol $ust); [void](Add-Kid $sol $hab)
+    $g = New-Grid @('*', '16', '348')
+    [void](Add-Cell $g $sol 0); [void](Add-Cell $g $mac 2)
+    [void](Add-Kid $b $g)
+    if ($anim) { Start-Giris $hero 0; Start-Giris $mid 70; Start-Giris $hab 140; Start-Giris $mac 210 }
 }

@@ -66,7 +66,7 @@ function New-TierBadge([string]$Tier, [double]$W = 34, [double]$Size = 12.5) {
     $b = New-Object Windows.Controls.Border
     if (-not $Tier) { $Tier = '-' }
     $hex = if ($TierColor.ContainsKey($Tier)) { $TierColor[$Tier] } else { '5C6578' }
-    $b.Background = Get-Br "#2E$hex"; $b.CornerRadius = '3'; $b.Width = $W; $b.Height = 24; $b.VerticalAlignment = 'Center'; $b.HorizontalAlignment = 'Left'
+    $b.Background = Get-Br "#2E$hex"; $b.CornerRadius = '8'; $b.Width = $W; $b.Height = 24; $b.VerticalAlignment = 'Center'; $b.HorizontalAlignment = 'Left'
     $tx = New-T $Tier $Size "#$hex" 'Bold'; $tx.HorizontalAlignment = 'Center'; $b.Child = $tx
     $b
 }
@@ -143,17 +143,17 @@ function New-SkillGrid([string]$Seq, [int]$Cid) {
         $key = $keys[$k]
         $hd = New-Grid @('Auto') '0,2,6,2'
         if ($abil -and $abil[$key]) { [void](Add-Cell $hd (New-Icon $abil[$key].Src 30 '7' "$key · $($abil[$key].Name)") 0) }
-        else { $bx = New-Object Windows.Controls.Border; $bx.Width = 30; $bx.Height = 30; $bx.CornerRadius = '3'; $bx.Background = Get-Br '#1E242E'; [void](Add-Cell $hd $bx 0) }
-        $lb = New-Object Windows.Controls.Border; $lb.Background = Get-Br '#CC0B0D12'; $lb.CornerRadius = '4'; $lb.HorizontalAlignment = 'Right'; $lb.VerticalAlignment = 'Bottom'; $lb.Padding = '3,0'
+        else { $bx = New-Object Windows.Controls.Border; $bx.Width = 30; $bx.Height = 30; $bx.CornerRadius = '8'; $bx.Background = Get-Br '#26262B'; [void](Add-Cell $hd $bx 0) }
+        $lb = New-Object Windows.Controls.Border; $lb.Background = Get-Br '#CC0B0D12'; $lb.CornerRadius = '5'; $lb.HorizontalAlignment = 'Right'; $lb.VerticalAlignment = 'Bottom'; $lb.Padding = '3,0'
         $lb.Child = New-T $key 9.5 $C.Text 'Bold'; [void](Add-Cell $hd $lb 0)
         [void](Add-Cell $g $hd 0 ($k + 1))
         for ($i = 0; $i -lt 18; $i++) {
             $on = $i -lt $Seq.Length -and [string]$Seq[$i] -eq $key
-            $cell = New-Object Windows.Controls.Border; $cell.Height = 30; $cell.Margin = '2'; $cell.CornerRadius = '3'
+            $cell = New-Object Windows.Controls.Border; $cell.Height = 30; $cell.Margin = '2'; $cell.CornerRadius = '8'
             if ($on) {
-                $cell.Background = Get-Br $(if ($key -eq 'R') { '#D0AE68' } else { '#0AC8B9' })
-                $t = New-T $key 12 '#06191A' 'Bold'; $t.HorizontalAlignment = 'Center'; $cell.Child = $t
-            } else { $cell.Background = Get-Br '#181D26' }
+                $cell.Background = Get-Br $(if ($key -eq 'R') { '#D9B25A' } else { '#F5F5F6' })
+                $t = New-T $key 12 '#18181B' 'Bold'; $t.HorizontalAlignment = 'Center'; $cell.Child = $t
+            } else { $cell.Background = Get-Br '#1C1C20' }
             [void](Add-Cell $g $cell ($i + 1) ($k + 1))
         }
     }
@@ -178,7 +178,7 @@ function New-RuneTree([int[]]$Pri, [int[]]$Sec, [int[]]$Mod) {
             foreach ($rid in @($slots[$si])) {
                 $big = $side -eq 0 -and $si -eq 0
                 $ic = New-RuneIcon $rid $(if ($big) { 46 } else { 34 }) '5,0'
-                if ($sel -notcontains $rid) { $ic.Opacity = 0.22 } else { $ic.BorderBrush = Get-Br $(if ($side -eq 0) { '#D0AE68' } else { '#0AC8B9' }); $ic.BorderThickness = '2' }
+                if ($sel -notcontains $rid) { $ic.Opacity = 0.22 } else { $ic.BorderBrush = Get-Br $(if ($side -eq 0) { '#D9B25A' } else { '#F5F5F6' }); $ic.BorderThickness = '2' }
                 [void](Add-Kid $row $ic)
             }
             [void](Add-Kid $col $row)
@@ -195,7 +195,7 @@ function New-RuneTree([int[]]$Pri, [int[]]$Sec, [int[]]$Mod) {
         $src = if ($info) { Get-ShardSrc $sh } else { $null }
         $ic = New-Icon $src 26 '13' '' -Margin '0,0,10,0'
         if ($ic.Background -is [Windows.Media.ImageBrush]) { $ic.Background.Stretch = 'Uniform' }
-        $ic.BorderBrush = Get-Br '#D0AE68'; $ic.BorderThickness = '1.5'
+        $ic.BorderBrush = Get-Br '#D9B25A'; $ic.BorderThickness = '1.5'
         [void](Add-Kid $row $ic)
         [void](Add-Kid $row (New-T $(if ($info) { $info[0] } else { "#$sh" }) 12.5 $C.Sub))
         [void](Add-Kid $sc $row)
@@ -228,8 +228,8 @@ function Update-Search {
         [void](Add-Kid $ui.SearchList (New-T 'Şampiyon bulunamadı' 12.5 $C.Muted 'Normal' '12,10'))
     }
     foreach ($h in $st.SearchHits) {
-        $row = New-Object Windows.Controls.Border; $row.CornerRadius = '4'; $row.Padding = '8,6'; $row.Tag = $h
-        Set-Hover $row '#00000000' '#1E2430'
+        $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Padding = '8,6'; $row.Tag = $h
+        Set-Hover $row '#00000000' '#26262B'
         $g = New-Grid @('Auto', '*', 'Auto', 'Auto')
         [void](Add-Cell $g (New-ChampIcon $h.Cid 34 '8' '0,0,12,0') 0)
         $nm = New-Stack 'Vertical'; [void](Add-Kid $nm (New-T (Get-CName $h.Cid) 13.5 $C.Text 'SemiBold')); [void](Add-Kid $nm (New-T $LaneTr[$h.Lane] 11.5 $C.Muted))
@@ -266,10 +266,10 @@ function New-MatchRow($Game) {
     $p = $Game.participants[0]; $s = $p.stats
     $won = [bool]$s.win; $remake = [double]$Game.gameDuration -lt 300
     $col = if ($remake) { $C.Muted } elseif ($won) { $C.Win } else { $C.Loss }
-    $row = New-Object Windows.Controls.Border; $row.CornerRadius = '4'; $row.Margin = '0,0,0,8'; $row.Padding = '0,0,14,0'
-    $row.Background = Get-Br $(if ($remake) { '#171B23' } elseif ($won) { '#14211E' } else { '#22171C' })
+    $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Margin = '0,0,0,8'; $row.Padding = '0,0,14,0'
+    $row.Background = Get-Br $(if ($remake) { '#1A1A1E' } elseif ($won) { '#14211E' } else { '#22171C' })
     $g = New-Grid @('4', 'Auto', '*', '92', '74', 'Auto', 'Auto')
-    $strip = New-Object Windows.Controls.Border; $strip.Background = Get-Br $col; $strip.CornerRadius = '4,0,0,4'; [void](Add-Cell $g $strip 0)
+    $strip = New-Object Windows.Controls.Border; $strip.Background = Get-Br $col; $strip.CornerRadius = '12,0,0,12'; [void](Add-Cell $g $strip 0)
     [void](Add-Cell $g (New-ChampIcon ([int]$p.championId) 44 '10' '12,10,14,10') 1)
     $r1 = New-Stack 'Vertical'; $r1.VerticalAlignment = 'Center'
     [void](Add-Kid $r1 (New-T $(if ($remake) { 'Yeniden' } elseif ($won) { 'Zafer' } else { 'Bozgun' }) 14 $col 'Bold'))
@@ -313,6 +313,7 @@ function Set-AyarFromUi($Cb) {
     $k = [string]$Cb.Tag; $v = [bool]$Cb.IsChecked
     if ($Ayar[$k] -eq $v) { return }
     $Ayar[$k] = $v; Save-Ayar
+    if ($k -eq 'uiSounds') { Set-SesAcik $v }
     if ($k -eq 'startWithWindows') { try { Set-Autostart $v } catch { Show-Toast 'Windows açılışı ayarlanamadı'; return } }
     Show-Toast $(if ($v) { 'Açıldı' } else { 'Kapatıldı' }) 2
 }
@@ -345,8 +346,8 @@ function Render-Champs {
     foreach ($h in '#', 'Şampiyon', 'Kademe', 'Kazanma', 'Seçilme', 'Master+ oyun', 'Zorlandığı', '') { [void](Add-Cell $hd (New-T $h 11.5 $C.Muted 'SemiBold' '14,0,0,0') $i); $i++ }
     [void](Add-Kid $list $hd)
     foreach ($r in $rows) {
-        $row = New-Object Windows.Controls.Border; $row.CornerRadius = '4'; $row.Margin = '0,0,0,4'; $row.Padding = '0,7'; $row.Tag = @{ Cid = $r.Cid; Lane = $lane }
-        Set-Hover $row '#00000000' '#161C27'
+        $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Margin = '0,0,0,4'; $row.Padding = '0,7'; $row.Tag = @{ Cid = $r.Cid; Lane = $lane }
+        Set-Hover $row '#00000000' '#222226'
         $g = New-Grid $cols
         [void](Add-Cell $g (New-T ([string]$r.Rank) 13 $C.Muted 'SemiBold' '16,0,0,0') 0)
         $nm = New-Stack 'Horizontal'
@@ -388,7 +389,7 @@ function Render-Champ {
     [void](Add-Cell $hg $ic 0)
     $info = New-Stack 'Vertical'; $info.VerticalAlignment = 'Center'
     $nl = New-Stack 'Horizontal'
-    [void](Add-Kid $nl (New-H (Get-CName $cid) 32))
+    [void](Add-Kid $nl (New-H (Get-CName $cid) 32 $C.Text 'Black'))
     if ($DD.Champ.ContainsKey($cid)) { [void](Add-Kid $nl (New-T $DD.Champ[$cid].Title 14 $C.Muted 'Normal' '12,10,0,0')) }
     [void](Add-Kid $info $nl)
     $pills = New-Stack 'Horizontal' '0,10,0,0'
@@ -515,8 +516,8 @@ function Render-Champ {
             $pick = if ($side -eq 'best') { @($mu | Sort-Object Wr -Descending | Select-Object -First 5) } else { @($mu | Sort-Object Wr | Select-Object -First 5) }
             [void](Add-Kid $ms (New-Head $(if ($side -eq 'best') { 'Güçlü Olduğu' } else { 'Zorlandığı' }) "$($LaneTr[$lane]) rakiplerine karşı, en az 100 oyun" '0,0,0,12'))
             foreach ($m in $pick) {
-                $rr = New-Object Windows.Controls.Border; $rr.CornerRadius = '4'; $rr.Padding = '6,5'; $rr.Margin = '0,0,0,4'; $rr.Tag = @{ Cid = $m.Cid; Lane = $lane }
-                Set-Hover $rr '#00000000' '#161C27'
+                $rr = New-Object Windows.Controls.Border; $rr.CornerRadius = '12'; $rr.Padding = '6,5'; $rr.Margin = '0,0,0,4'; $rr.Tag = @{ Cid = $m.Cid; Lane = $lane }
+                Set-Hover $rr '#00000000' '#222226'
                 $g = New-Grid @('Auto', '*', 'Auto')
                 [void](Add-Cell $g (New-ChampIcon $m.Cid 32 '8' '0,0,10,0') 0)
                 [void](Add-Cell $g (New-T (Get-CName $m.Cid) 13 $C.Text 'SemiBold') 1)
@@ -552,7 +553,7 @@ function Update-LiveTick {
         }
     }
 }
-function New-Empty([string]$Glyph, [string]$Title, [string]$Text, [string]$Color = '#9A9FA9') {
+function New-Empty([string]$Glyph, [string]$Title, [string]$Text, [string]$Color = '#A3A3AD') {
     $s = New-Stack 'Vertical' '0,30,0,30'; $s.HorizontalAlignment = 'Center'
     $g = New-Glyph $Glyph 40 $Color; $g.HorizontalAlignment = 'Center'; [void](Add-Kid $s $g)
     $t = New-T $Title 20 $C.Text 'Bold' '0,16,0,0'; $t.HorizontalAlignment = 'Center'; [void](Add-Kid $s $t)
@@ -602,11 +603,11 @@ function Render-LiveSelect {
         $ug = New-Object Windows.Controls.Primitives.UniformGrid; $ug.Columns = [Math]::Min(5, $bans.Count); $ug.Rows = 1
         foreach ($x in $bans) {
             $cid = [int]$x['id']
-            $t = New-Object Windows.Controls.Border; $t.CornerRadius = '4'; $t.Padding = '10'; $t.Margin = '0,0,10,0'; $t.Background = Get-Br '#1F171B'; $t.BorderBrush = Get-Br '#3A2026'; $t.BorderThickness = '1'
+            $t = New-Object Windows.Controls.Border; $t.CornerRadius = '12'; $t.Padding = '10'; $t.Margin = '0,0,10,0'; $t.Background = Get-Br '#1F171B'; $t.BorderBrush = Get-Br '#3A2026'; $t.BorderThickness = '1'
             $ts = New-Stack 'Vertical'
             $ci = New-Grid @('Auto') ; $ci.HorizontalAlignment = 'Center'
             [void](Add-Cell $ci (New-ChampIcon $cid 54 '12') 0)
-            $xg = New-Glyph 'E711' 12 '#FFFFFF'; $xb = New-Object Windows.Controls.Border; $xb.Background = Get-Br '#E0434B'; $xb.CornerRadius = '4'; $xb.Width = 18; $xb.Height = 18; $xb.HorizontalAlignment = 'Right'; $xb.VerticalAlignment = 'Top'; $xb.Margin = '0,-5,-5,0'; $xg.HorizontalAlignment = 'Center'; $xg.FontSize = 8; $xb.Child = $xg
+            $xg = New-Glyph 'E711' 12 '#FFFFFF'; $xb = New-Object Windows.Controls.Border; $xb.Background = Get-Br '#E0434B'; $xb.CornerRadius = '12'; $xb.Width = 18; $xb.Height = 18; $xb.HorizontalAlignment = 'Right'; $xb.VerticalAlignment = 'Top'; $xb.Margin = '0,-5,-5,0'; $xg.HorizontalAlignment = 'Center'; $xg.FontSize = 8; $xb.Child = $xg
             [void](Add-Cell $ci $xb 0)
             [void](Add-Kid $ts $ci)
             $tn = New-T $(if ($cid) { Get-CName $cid } else { [string]$x['champion'] }) 13 $C.Text 'SemiBold' '0,8,0,0'; $tn.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $tn)
@@ -625,8 +626,8 @@ function Render-LiveSelect {
         $i = 0; $maxS = [Math]::Max(0.1, [double]$recs[0]['score'])
         foreach ($r in $recs) {
             $i++; $cid = [int]$r['id']
-            $row = New-Object Windows.Controls.Border; $row.CornerRadius = '4'; $row.Padding = '12,10'; $row.Margin = '0,0,0,8'
-            $row.Background = Get-Br $(if ($i -eq 1) { '#13252A' } else { '#181D26' }); if ($i -eq 1) { $row.BorderBrush = Get-Br '#1F5E5A'; $row.BorderThickness = '1' }
+            $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Padding = '12,10'; $row.Margin = '0,0,0,8'
+            $row.Background = Get-Br $(if ($i -eq 1) { '#24211A' } else { '#1C1C20' }); if ($i -eq 1) { $row.BorderBrush = Get-Br '#6B5A2E'; $row.BorderThickness = '1' }
             $g = New-Grid @('28', 'Auto', '*', 'Auto')
             [void](Add-Cell $g (New-T "$i" 16 $(if ($i -eq 1) { $C.Accent } else { $C.Muted }) 'Bold') 0)
             [void](Add-Cell $g (New-ChampIcon $cid 48 '11' '0,0,14,0') 1)
@@ -637,7 +638,7 @@ function Render-LiveSelect {
             if ([int]$r['recentGames'] -gt 0) { $me += "son maçlarda $($r['recentWins'])/$($r['recentGames'])" }
             if ([int]$r['mastery'] -gt 0) { $me += "ustalık $(Format-N $r['mastery'])" }
             $nw = New-Wrap ((@($me) + @($notes)) -join ' · ') 11.5 $C.Sub '0,3,0,0'; [void](Add-Kid $mid $nw)
-            $bar = New-Object Windows.Controls.Border; $bar.Height = 4; $bar.CornerRadius = '2'; $bar.Background = Get-Br '#232A35'; $bar.Margin = '0,8,40,0'
+            $bar = New-Object Windows.Controls.Border; $bar.Height = 4; $bar.CornerRadius = '2'; $bar.Background = Get-Br '#2A2A30'; $bar.Margin = '0,8,40,0'
             $fill = New-Object Windows.Controls.Border; $fill.Height = 4; $fill.CornerRadius = '2'; $fill.HorizontalAlignment = 'Left'; $fill.Background = Get-Br $C.Accent
             $fill.Width = [Math]::Max(8, 260 * [Math]::Max(0, [double]$r['score']) / $maxS); $bar.Child = $fill
             [void](Add-Kid $mid $bar)
@@ -676,7 +677,7 @@ function Render-LiveSelect {
                 $icn = New-ItemIcon ([int]$x['id']) 40 '0' $tip
                 if ($x['why']) { $icn.BorderBrush = Get-Br $C.Warn; $icn.BorderThickness = '2' }
                 [void](Add-Cell $bx $icn 0)
-                $nb = New-Object Windows.Controls.Border; $nb.Background = Get-Br '#E00B0D12'; $nb.CornerRadius = '4'; $nb.HorizontalAlignment = 'Left'; $nb.VerticalAlignment = 'Bottom'; $nb.Padding = '3,0'; $nb.Child = New-T "$n" 9.5 $C.Text 'Bold'
+                $nb = New-Object Windows.Controls.Border; $nb.Background = Get-Br '#E00B0D12'; $nb.CornerRadius = '5'; $nb.HorizontalAlignment = 'Left'; $nb.VerticalAlignment = 'Bottom'; $nb.Padding = '3,0'; $nb.Child = New-T "$n" 9.5 $C.Text 'Bold'
                 [void](Add-Cell $bx $nb 0)
                 [void](Add-Kid $r2 $bx)
             }
@@ -696,12 +697,12 @@ function Render-LiveSelect {
             [void](Add-Kid $rc (New-Head 'Orman Rotası' "$(if ($route['side'] -eq 'ORDER') { 'Mavi' } else { 'Kırmızı' }) taraf · $($route['reason'])" '0,0,0,14'))
             $wp = New-Wrapp; $n = 0
             $tr = @{ blue = 'Mavi'; gromp = 'Kurbağa'; wolves = 'Kurtlar'; raptors = 'Kuşlar'; red = 'Kırmızı'; krugs = 'Krug'; scuttleTop = 'Üst yengeç'; scuttleBot = 'Alt yengeç'; gankTop = 'Üst gank'; gankBot = 'Alt gank' }
-            $cc = @{ blue = '#4DA3FF'; red = '#F0545C'; scuttleTop = '#0AC8B9'; scuttleBot = '#0AC8B9'; gankTop = '#F5B342'; gankBot = '#F5B342' }
+            $cc = @{ blue = '#4DA3FF'; red = '#F0545C'; scuttleTop = '#45C2B1'; scuttleBot = '#45C2B1'; gankTop = '#F5B342'; gankBot = '#F5B342' }
             foreach ($s in @($route['steps'])) {
                 $n++
                 if ($n -gt 1) { [void](Add-Kid $wp (New-Glyph 'E76C' 9 $C.Muted '2,8,6,0')) }
-                $col = if ($cc.ContainsKey([string]$s)) { $cc[[string]$s] } else { '#C9CED8' }
-                [void](Add-Kid $wp (New-Chip "$n · $($tr[[string]$s])" '#161C27' $col '0,0,4,6' 12))
+                $col = if ($cc.ContainsKey([string]$s)) { $cc[[string]$s] } else { '#D0D0D6' }
+                [void](Add-Kid $wp (New-Chip "$n · $($tr[[string]$s])" '#222226' $col '0,0,4,6' 12))
             }
             [void](Add-Kid $rc $wp)
             if ($route['warning']) { $wr = New-Stack 'Horizontal' '0,8,0,0'; [void](Add-Kid $wr (New-Glyph 'E7BA' 12 $C.Warn '0,0,8,0')); [void](Add-Kid $wr (New-Wrap ([string]$route['warning']) 12 $C.Sub)); [void](Add-Kid $rc $wr) }
@@ -721,7 +722,7 @@ function Render-LiveSelect {
                 $rr = New-Grid @('Auto', '*', 'Auto') '0,0,0,8'
                 [void](Add-Cell $rr (New-ChampIcon $cid 38 '9' '0,0,12,0') 0)
                 [void](Add-Cell $rr (New-T (Get-CName $cid) 13.5 $(if ($cid -eq $myCid) { $C.Accent } else { $C.Text }) 'SemiBold') 1)
-                [void](Add-Cell $rr (New-Chip $LaneTr[[string]$m[$k]] '#161C27' $C.Sub '0') 2)
+                [void](Add-Cell $rr (New-Chip $LaneTr[[string]$m[$k]] '#222226' $C.Sub '0') 2)
                 [void](Add-Kid $ts $rr)
             }
         }
@@ -793,14 +794,14 @@ function Render-LiveGame {
         [void](Add-Cell $rr (New-ChampIcon (Get-LiveCid $a) 34 '8' '0,0,10,0') 0)
         [void](Add-Cell $rr (New-T $p[1] 12 $C.Sub) 1)
         $track = New-Grid @('*', '*'); $track.Height = 10; $track.VerticalAlignment = 'Center'; $track.Margin = '0,0,12,0'
-        $bg = New-Object Windows.Controls.Border; $bg.Background = Get-Br '#1E242E'; $bg.CornerRadius = '3'; [void](Add-Cell $track $bg 0 0 2)
+        $bg = New-Object Windows.Controls.Border; $bg.Background = Get-Br '#26262B'; $bg.CornerRadius = '8'; [void](Add-Cell $track $bg 0 0 2)
         $w = [Math]::Min(1.0, [Math]::Abs($diff) / 3000.0)
-        $fill = New-Object Windows.Controls.Border; $fill.CornerRadius = '3'; $fill.Background = Get-Br $(if ($diff -ge 0) { $C.Win } else { $C.Loss })
+        $fill = New-Object Windows.Controls.Border; $fill.CornerRadius = '8'; $fill.Background = Get-Br $(if ($diff -ge 0) { $C.Win } else { $C.Loss })
         $fill.HorizontalAlignment = $(if ($diff -ge 0) { 'Left' } else { 'Right' })
         $fill.Tag = $w
         $fill.Add_Loaded({ $this.Width = [Math]::Max(3, $this.Parent.ActualWidth / 2 * [double]$this.Tag) })
         [void](Add-Cell $track $fill $(if ($diff -ge 0) { 1 } else { 0 }))
-        $mid = New-Object Windows.Controls.Border; $mid.Width = 2; $mid.Background = Get-Br '#626977'; $mid.HorizontalAlignment = 'Right'; [void](Add-Cell $track $mid 0)
+        $mid = New-Object Windows.Controls.Border; $mid.Width = 2; $mid.Background = Get-Br '#6E6E78'; $mid.HorizontalAlignment = 'Right'; [void](Add-Cell $track $mid 0)
         [void](Add-Cell $rr $track 2)
         $et = New-Stack 'Horizontal'
         [void](Add-Kid $et (New-T ('{0}{1:N0}' -f $(if ($diff -ge 0) { '+' } else { '' }), $diff) 13 $(if ($diff -ge 0) { $C.Win } else { $C.Loss }) 'Bold' '0,0,10,0'))
@@ -879,7 +880,7 @@ function Render-Settings {
     $hh = New-Grid @('*', 'Auto') '0,0,0,18'
     [void](Add-Cell $hh (New-Head 'Oyun İçi' '' '0') 0)
     $wm = Get-WindowMode
-    $chip = switch ($wm) { 2 { New-Chip 'Pencere modu: Kenarlıksız' '#14211E' $C.Win '0' } 1 { New-Chip 'Pencere modu: Pencereli' '#161C27' $C.Sub '0' } 0 { New-Chip 'Tam ekran: oyun içi panel görünmez' '#2A2014' $C.Warn '0' } default { $null } }
+    $chip = switch ($wm) { 2 { New-Chip 'Pencere modu: Kenarlıksız' '#14211E' $C.Win '0' } 1 { New-Chip 'Pencere modu: Pencereli' '#222226' $C.Sub '0' } 0 { New-Chip 'Tam ekran: oyun içi panel görünmez' '#2A2014' $C.Warn '0' } default { $null } }
     if ($chip) { [void](Add-Cell $hh $chip 1) }
     [void](Add-Kid $s2 $hh)
     if ($wm -eq 0) { [void](Add-Kid $s2 (New-Wrap 'Oyun içi özellikler için League''de Ayarlar > Video > Pencere Modu: Kenarlıksız seç.' 12.5 $C.Warn '0,-8,0,16')) }
@@ -893,6 +894,8 @@ function Render-Settings {
     $s3 = New-Stack 'Vertical'
     [void](Add-Kid $s3 (New-Head 'Uygulama' '' '0,0,0,18'))
     [void](Add-Kid $s3 (New-ToggleRow 'startWithWindows' 'Windows açılışında başlat' 'Bilgisayar açılınca tepside sessizce başlar.'))
+    [void](Add-Kid $s3 (New-ToggleRow 'uiSounds' 'Arayüz sesleri' 'Bir şeyin üzerine gelince ve tıklayınca kısa, yumuşak sesler. Ses, imlecin ekrandaki yerine göre sağdan ya da soldan gelir.'))
+    [void](Add-Kid $s3 (New-ToggleRow 'uiAnim' 'Animasyonlar' 'Sayfa geçişleri, dolan çubuklar ve yumuşak renk geçişleri.'))
     [void](Add-Kid $s3 (New-ToggleRow 'toTray' 'Kapatınca tepside çalışsın' 'Pencereyi kapatınca otomatik kabul ve öneriler arka planda sürer. Tamamen çıkmak için tepsi simgesine sağ tıkla > Çıkış.'))
     [void](Add-Kid $b (New-Card $s3 '0,0,0,16' '24'))
 
