@@ -53,7 +53,7 @@ $LaneTr = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişanc�
 $AyarFile = Join-Path $DataDir 'ayarlar.json'
 $AyarDef = [ordered]@{ autoAccept = $true; autoRunes = $true; itemSets = $true; selectCard = $true; beep = $true; autoLive = $true
                        scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true
-                       startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true }
+                       startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true; autoUpdate = $true }
 $Ayar = [ordered]@{}; foreach ($k in $AyarDef.Keys) { $Ayar[$k] = $AyarDef[$k] }
 $saved = Read-J $AyarFile
 if ($saved) { foreach ($k in @($saved.Keys)) { if ($Ayar.Contains($k)) { $Ayar[$k] = [bool]$saved[$k] } } }
@@ -295,7 +295,16 @@ function Install-Guncelleme {
     if ($r -ne 'YOK') { Write-AppLog "Güncelleme kurulamadı: $r" }
     $false
 }
-if ($GuncelleAcik -and (Test-Path (Join-Path $DataDir 'guncelleme\hazir\surum.json')) -and (Install-Guncelleme)) {
+function Start-GuncelleKontrol {
+    $st.SurumAt = Get-Date; $st.SurumBusy = $true
+    Start-Bg { param($Betik, $Kok) [string](& $Betik -Kok $Kok) } @($GuncelleBetik, $Root) {
+        param($r)
+        $st.SurumBusy = $false
+        if ([string]$r -ne $st.SurumSon) { $st.SurumSon = [string]$r; Write-AppLog "Güncelleme kontrolü: $r" }
+        if ([string]$r -like 'HAZIR*') { $st.SurumHazir = [string]$r }
+    }
+}
+if ($GuncelleAcik -and $Ayar.autoUpdate -and (Test-Path (Join-Path $DataDir 'guncelleme\hazir\surum.json')) -and (Install-Guncelleme)) {
     try { $mutex.ReleaseMutex() } catch { }; try { $mutex.Close() } catch { }
     Start-Yeniden -Gizli:$Tepside
     return
@@ -320,7 +329,8 @@ $st = @{ Page = 'PageHome'; Cred = $null; Ok = $false; Phase = ''; PollBusy = $f
          Live = $null; LiveBusy = $false; LiveAt = [datetime]::MinValue; SelSig = ''; LiveSig = ''
          ChampCid = 0; ChampLane = ''; ChampsLane = ''; Filter = ''; ToastUntil = [datetime]::MinValue
          TrayTip = $false; Quit = $false; EnginePids = @(); MainRole = ''; Prefetch = 'yok'; DdBusy = $false; UpdProc = $null; AbilBusy = @{}
-         UpdAt = [datetime]::MinValue; YamaAt = [datetime]::MinValue; YamaInfo = $null; EngineRestart = $false; NavLock = $false; SearchHits = @(); UpdText = $null }
+         UpdAt = [datetime]::MinValue; YamaAt = [datetime]::MinValue; YamaInfo = $null; EngineRestart = $false; NavLock = $false; SearchHits = @(); UpdText = $null
+         SurumAt = [datetime]::MinValue; SurumBusy = $false; SurumHazir = $null }   # ilk sürüm denetimi açılışta, sonra 3 saatte bir
 
 function Get-LivePhase { if ($OyunOrnek) { 'InProgress' } elseif ($CanliOrnek) { 'ChampSelect' } else { $st.Phase } }
 function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; $ui.Toast.Visibility = 'Visible'; $st.ToastUntil = (Get-Date).AddSeconds($Sec) }
@@ -612,6 +622,14 @@ $timer.Add_Tick({
         if ($st.Page -eq 'PageLive' -and $win.IsVisible) { Update-LiveTick }
         if ($st.UpdProc) { Update-UpdateProgress }
         if (-not $Ekran -and ($now - $st.YamaAt).TotalHours -ge 6) { $st.YamaAt = $now; Start-YamaCheck }
+        if ($GuncelleAcik -and $Ayar.autoUpdate) {
+            if (-not $st.SurumBusy -and -not $st.SurumHazir -and ($now - $st.SurumAt).TotalHours -ge 3) { Start-GuncelleKontrol }
+            # Seçimde ya da maçtayken bölmeyiz; boşa çıkınca kurulur
+            if ($st.SurumHazir -and $st.Phase -notin 'ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect') {
+                $st.SurumHazir = $null
+                if (Install-Guncelleme) { $st.Yeniden = $true; $st.YenidenGizli = -not $win.IsVisible; Exit-App; return }
+            }
+        }
         if ($st.EngineRestart -and $st.Phase -notin 'ChampSelect', 'GameStart', 'InProgress') { $st.EngineRestart = $false; Stop-Engines; $st.EnginePids = @(); Start-Engines }
         if ($Ekran) { Step-Snapshot }
         if ($HisTest) { Step-HisTest }
@@ -738,16 +756,6 @@ $timer.Start()
 Write-AppLog "Uygulama açıldı (sürüm $AppVer)."
 $gt = Join-Path $DataDir 'guncellendi.txt'
 if (Test-Path $gt) { try { Show-Toast "Ascendo $((Get-Content $gt -Raw).Trim()) sürümüne güncellendi" 5 } catch { }; Remove-Item $gt -ErrorAction SilentlyContinue }
-if ($GuncelleAcik) {
-    Start-Bg { param($Betik, $Kok) [string](& $Betik -Kok $Kok) } @($GuncelleBetik, $Root) {
-        param($r)
-        Write-AppLog "Güncelleme kontrolü: $r"
-        if ([string]$r -notlike 'HAZIR*') { return }
-        # Seçimde ya da maçtayken bölmeyiz: o zaman bir sonraki açılışta kurulur
-        if ($st.Phase -in 'ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect') { Write-AppLog 'Güncelleme hazır, maç bitince bir sonraki açılışta kurulacak.'; return }
-        if (Install-Guncelleme) { $st.Yeniden = $true; $st.YenidenGizli = -not $win.IsVisible; Exit-App }
-    }
-}
 [void]$app.Run()
 try { $mutex.ReleaseMutex() } catch { }; try { $mutex.Close() } catch { }
 if ($st.Yeniden) { Start-Yeniden -Gizli:([bool]$st.YenidenGizli) }

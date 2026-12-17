@@ -915,6 +915,7 @@ function Render-Settings {
     [void](Add-Kid $s3 (New-Head 'Uygulama' '' '0,0,0,18'))
     [void](Add-Kid $s3 (New-ToggleRow 'startWithWindows' 'Windows açılışında başlat' 'Bilgisayar açılınca tepside sessizce başlar.'))
     [void](Add-Kid $s3 (New-ToggleRow 'uiSounds' 'Arayüz sesleri' 'Bir şeyin üzerine gelince ve tıklayınca kısa, yumuşak sesler. Ses, imlecin ekrandaki yerine göre sağdan ya da soldan gelir.'))
+    [void](Add-Kid $s3 (New-ToggleRow 'autoUpdate' 'Otomatik güncelle' 'Açılışta ve birkaç saatte bir yeni sürüme bakar. Yeni sürüm varsa indirir, doğrular; maçta ya da şampiyon seçiminde değilken kendini günceller ve yeniden açılır.'))
     [void](Add-Kid $s3 (New-ToggleRow 'uiAnim' 'Animasyonlar' 'Sayfa geçişleri, dolan çubuklar ve yumuşak renk geçişleri.'))
     [void](Add-Kid $s3 (New-ToggleRow 'toTray' 'Kapatınca tepside çalışsın' 'Pencereyi kapatınca otomatik kabul ve öneriler arka planda sürer. Tamamen çıkmak için tepsi simgesine sağ tıkla > Çıkış.'))
     [void](Add-Kid $b (New-Card $s3 '0,0,0,16' '24'))
