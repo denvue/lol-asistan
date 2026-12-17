@@ -71,20 +71,20 @@ public static class LaSes {
             double t = (i - s0) / (double)SR;
             double env = (t < att ? 0.5 - 0.5 * Math.Cos(Math.PI * t / att) : 1.0) * Math.Exp(-t / tau);
             double w = 2 * Math.PI * f * t;
-            b[i] += amp * env * (Math.Sin(w) + 0.20 * Math.Exp(-t / (tau * 0.5)) * Math.Sin(2 * w) + 0.05 * Math.Exp(-t / (tau * 0.3)) * Math.Sin(3 * w));
+            b[i] += amp * env * (Math.Sin(w) + 0.05 * Math.Exp(-t / (tau * 0.5)) * Math.Sin(2 * w));
         }
     }
     // 0 uzerine gelme, 1 tiklama, 2 sayfa degisimi, 3 acma, 4 kapama, 5 geri
     static double[] Mono(int type, int pitch, double vol) {
-        double[] hov = { 392.00, 440.00, 523.25, 587.33, 659.25 };
+        double[] hov = { 196.00, 220.00, 261.63, 293.66, 329.63 };
         double[] b; double peak;
         switch (type) {
-            case 0: b = new double[(int)(0.15 * SR)]; Add(b, 0, hov[pitch], 1.0, 0.010, 0.032); peak = 0.050; break;
-            case 1: b = new double[(int)(0.30 * SR)]; Add(b, 0, 261.63, 1.0, 0.007, 0.060); Add(b, 0, 392.00, 0.45, 0.007, 0.050); Add(b, 0, 130.81, 0.5, 0.005, 0.028); peak = 0.115; break;
-            case 2: b = new double[(int)(0.50 * SR)]; Add(b, 0, 392.00, 0.8, 0.012, 0.090); Add(b, 0.080, 523.25, 0.9, 0.012, 0.120); peak = 0.100; break;
-            case 3: b = new double[(int)(0.42 * SR)]; Add(b, 0, 329.63, 0.8, 0.010, 0.070); Add(b, 0.065, 440.00, 0.9, 0.010, 0.100); peak = 0.100; break;
-            case 4: b = new double[(int)(0.42 * SR)]; Add(b, 0, 440.00, 0.8, 0.010, 0.070); Add(b, 0.065, 329.63, 0.9, 0.010, 0.100); peak = 0.090; break;
-            default: b = new double[(int)(0.42 * SR)]; Add(b, 0, 523.25, 0.8, 0.010, 0.070); Add(b, 0.065, 392.00, 0.9, 0.010, 0.100); peak = 0.090; break;
+            case 0: b = new double[(int)(0.15 * SR)]; Add(b, 0, hov[pitch], 1.0, 0.022, 0.030); peak = 0.014; break;
+            case 1: b = new double[(int)(0.30 * SR)]; Add(b, 0, 196.00, 1.0, 0.016, 0.055); Add(b, 0, 293.66, 0.30, 0.016, 0.045); peak = 0.040; break;
+            case 2: b = new double[(int)(0.50 * SR)]; Add(b, 0, 196.00, 0.8, 0.022, 0.090); Add(b, 0.080, 261.63, 0.9, 0.022, 0.120); peak = 0.036; break;
+            case 3: b = new double[(int)(0.42 * SR)]; Add(b, 0, 164.81, 0.8, 0.020, 0.070); Add(b, 0.065, 220.00, 0.9, 0.020, 0.100); peak = 0.036; break;
+            case 4: b = new double[(int)(0.42 * SR)]; Add(b, 0, 220.00, 0.8, 0.020, 0.070); Add(b, 0.065, 164.81, 0.9, 0.020, 0.100); peak = 0.032; break;
+            default: b = new double[(int)(0.42 * SR)]; Add(b, 0, 261.63, 0.8, 0.020, 0.070); Add(b, 0.065, 196.00, 0.9, 0.020, 0.100); peak = 0.032; break;
         }
         double mx = 1e-9; for (int i = 0; i < b.Length; i++) mx = Math.Max(mx, Math.Abs(b[i]));
         int fade = (int)(0.012 * SR);
@@ -139,7 +139,7 @@ public static class LaSes {
         int now = Environment.TickCount;
         // Tek ses kanali var: yeni ses eskisini keser. Uzerine gelme sesi, buyuk bir ses (tik, sayfa, anahtar) sonene kadar
         // ve bir onceki uzerine gelme sesi duyulmaz olana kadar calmaz; boylece hicbir ses duyulur yerde kesilmez.
-        if (type == 0) { if (unchecked(now - lastHover) < 110 || unchecked(now - lastBig) < bigLen) return; lastHover = now; }
+        if (type == 0) { if (unchecked(now - lastHover) < 320 || unchecked(now - lastBig) < bigLen) return; lastHover = now; }
         else { lastBig = now; bigLen = type == 1 ? 300 : type == 2 ? 500 : 420; }
         int pa = (int)Math.Round((Math.Max(-1, Math.Min(1, pan)) + 1) / 2 * (Pans - 1));
         int q = type == 0 ? (int)Math.Round((1 - Math.Max(0, Math.Min(1, y))) * (Pitches - 1)) : 0;
