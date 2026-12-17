@@ -60,19 +60,39 @@ function Get-Br([string]$Hex) {
     if (-not $BrCache.ContainsKey($Hex)) { $b = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($Hex)); $b.Freeze(); $BrCache[$Hex] = $b }
     $BrCache[$Hex]
 }
-$C = @{ Bg = '#0B0D12'; Card = '#141820'; CardHi = '#1A1F29'; Line = '#1F252F'; Text = '#E8EAED'; Sub = '#8B94A7'; Muted = '#5C6578'
-        Accent = '#0AC8B9'; Gold = '#C8AA6E'; Win = '#3DD68C'; Loss = '#F0545C'; Warn = '#F5B342' }
+$C = @{ Bg = '#070A10'; Card = '#10151E'; CardHi = '#161C27'; Line = '#222834'; Text = '#EDE8DC'; Sub = '#9A9FA9'; Muted = '#626977'
+        Accent = '#0AC8B9'; Gold = '#D0AE68'; Win = '#3DD68C'; Loss = '#F0545C'; Warn = '#F5B342' }
 
-function New-T([string]$Text, [double]$Size = 13, [string]$Color = '#E8EAED', [string]$Weight = 'Normal', [string]$Margin = '0') {
+function New-T([string]$Text, [double]$Size = 13, [string]$Color = '#EDE8DC', [string]$Weight = 'Normal', [string]$Margin = '0') {
     $t = New-Object Windows.Controls.TextBlock
     $t.Text = $Text; $t.FontSize = $Size; $t.Foreground = Get-Br $Color; $t.FontWeight = $Weight; $t.Margin = $Margin
     $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
     $t
 }
-function New-Wrap([string]$Text, [double]$Size = 12.5, [string]$Color = '#8B94A7', [string]$Margin = '0') {
+# Basliklar serifli yazi tipiyle (Windows'ta hazir gelen Palatino Linotype); govde Segoe UI.
+$FontHead = New-Object Windows.Media.FontFamily 'Palatino Linotype, Cambria, Georgia'
+$TrCult = [Globalization.CultureInfo]'tr-TR'
+function New-H([string]$Text, [double]$Size = 20, [string]$Color = '#EDE8DC', [string]$Weight = 'Bold', [string]$Margin = '0') {
+    $t = New-T $Text $Size $Color $Weight $Margin; $t.FontFamily = $FontHead
+    [Windows.Documents.Typography]::SetNumeralStyle($t, 'Lining')
+    if ($Size -ge 16) { [Windows.Media.TextOptions]::SetTextFormattingMode($t, 'Ideal') }
+    $t
+}
+# Kucuk etiket: BUYUK HARF, harf arasi acik, basinda kucuk baklava.
+function ConvertTo-Etiket([string]$Text) { ($Text.ToUpper($TrCult).ToCharArray() -join [string][char]0x200A) }
+function New-Etiket([string]$Text, [string]$Margin = '0,0,0,10', [string]$Color = '') {
+    if (-not $Color) { $Color = $C.Gold }
+    $s = New-Stack 'Horizontal' $Margin
+    $d = New-Object Windows.Shapes.Rectangle; $d.Width = 5; $d.Height = 5; $d.Fill = Get-Br $Color; $d.Margin = '1,0,9,0'; $d.VerticalAlignment = 'Center'
+    $d.RenderTransformOrigin = '0.5,0.5'; $d.RenderTransform = New-Object Windows.Media.RotateTransform 45
+    [void]$s.Children.Add($d)
+    [void]$s.Children.Add((New-T (ConvertTo-Etiket $Text) 10.5 $Color 'SemiBold'))
+    $s
+}
+function New-Wrap([string]$Text, [double]$Size = 12.5, [string]$Color = '#9A9FA9', [string]$Margin = '0') {
     $t = New-T $Text $Size $Color 'Normal' $Margin; $t.TextWrapping = 'Wrap'; $t.TextTrimming = 'None'; $t
 }
-function New-Glyph([string]$Code, [double]$Size = 14, [string]$Color = '#8B94A7', [string]$Margin = '0') {
+function New-Glyph([string]$Code, [double]$Size = 14, [string]$Color = '#9A9FA9', [string]$Margin = '0') {
     $t = New-T ([string][char][Convert]::ToInt32($Code, 16)) $Size $Color 'Normal' $Margin; $t.FontFamily = 'Segoe MDL2 Assets'; $t
 }
 function New-Stack([string]$Orient = 'Vertical', [string]$Margin = '0') { $s = New-Object Windows.Controls.StackPanel; $s.Orientation = $Orient; $s.Margin = $Margin; $s }
@@ -88,27 +108,33 @@ function Add-Cell($Grid, $El, [int]$Col, [int]$Row = 0, [int]$Span = 1) {
     if ($Span -gt 1) { [Windows.Controls.Grid]::SetColumnSpan($El, $Span) }
     [void]$Grid.Children.Add($El); $El
 }
+# Kart: koyu lacivert zemin, sol ust kosesi altinla aydinlanan ince cerceve.
+$CardBg = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.ColorConverter]::ConvertFromString('#121824')), ([Windows.Media.ColorConverter]::ConvertFromString('#0C1018')), 90; $CardBg.Freeze()
+$CardEdge = New-Object Windows.Media.LinearGradientBrush
+$CardEdge.StartPoint = '0,0'; $CardEdge.EndPoint = '1,1'
+foreach ($gs in @(@('#8A7341', 0.0), @('#2A2F3A', 0.22), @('#1C212B', 1.0))) { $CardEdge.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString($gs[0])), $gs[1])) }
+$CardEdge.Freeze()
 function New-Card($Child, [string]$Margin = '0,0,0,16', [string]$Padding = '20') {
     $b = New-Object Windows.Controls.Border
-    $b.Background = Get-Br $C.Card; $b.BorderBrush = Get-Br '#1D232D'; $b.BorderThickness = '1'; $b.CornerRadius = '14'
+    $b.Background = $CardBg; $b.BorderBrush = $CardEdge; $b.BorderThickness = '1'; $b.CornerRadius = '4'
     $b.Padding = $Padding; $b.Margin = $Margin; $b.Child = $Child
     $b
 }
-function New-Chip([string]$Text, [string]$Bg = '#1A1F29', [string]$Fg = '#8B94A7', [string]$Margin = '0,0,6,0', [double]$Size = 11.5) {
+function New-Chip([string]$Text, [string]$Bg = '#161C27', [string]$Fg = '#9A9FA9', [string]$Margin = '0,0,6,0', [double]$Size = 11.5) {
     $b = New-Object Windows.Controls.Border
-    $b.Background = Get-Br $Bg; $b.CornerRadius = '6'; $b.Padding = '8,3'; $b.Margin = $Margin; $b.VerticalAlignment = 'Center'
+    $b.Background = Get-Br $Bg; $b.CornerRadius = '3'; $b.Padding = '8,3'; $b.Margin = $Margin; $b.VerticalAlignment = 'Center'
     $b.Child = New-T $Text $Size $Fg 'SemiBold'
     $b
 }
 function New-Head([string]$Text, [string]$Sub = '', [string]$Margin = '0,0,0,14') {
     $s = New-Stack 'Vertical' $Margin
-    [void](Add-Kid $s (New-T $Text 15 $C.Text 'SemiBold'))
+    [void](Add-Kid $s (New-H $Text 16.5 $C.Text 'Bold'))
     if ($Sub) { [void](Add-Kid $s (New-T $Sub 12 $C.Muted 'Normal' '0,3,0,0')) }
     $s
 }
 function New-PageTitle([string]$Text, [string]$Sub = '') {
     $s = New-Stack 'Vertical' '0,4,0,20'
-    [void](Add-Kid $s (New-T $Text 26 $C.Text 'Bold'))
+    [void](Add-Kid $s (New-H $Text 28 $C.Text 'Bold'))
     if ($Sub) { [void](Add-Kid $s (New-T $Sub 13 $C.Sub 'Normal' '0,4,0,0')) }
     $s
 }
@@ -166,7 +192,7 @@ function New-Bmp([string]$Src) {
     } catch { return $null }
 }
 # Yuvarlatılmış simge: şampiyonlarda kenar çerçevesi kırpılır
-function New-Icon([string]$Src, [double]$Size = 36, [string]$Radius = '9', [string]$Tip = '', [switch]$Crop, [string]$Margin = '0') {
+function New-Icon([string]$Src, [double]$Size = 36, [string]$Radius = '4', [string]$Tip = '', [switch]$Crop, [string]$Margin = '0') {
     $b = New-Object Windows.Controls.Border
     $b.Width = $Size; $b.Height = $Size; $b.CornerRadius = $Radius; $b.Margin = $Margin; $b.Background = Get-Br '#1E242E'; $b.VerticalAlignment = 'Center'
     $bmp = New-Bmp $Src
