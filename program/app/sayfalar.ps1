@@ -890,7 +890,7 @@ function Render-Settings {
     [void](Add-Kid $s1 (New-Head 'Şampiyon Seçimi' '' '0,0,0,18'))
     foreach ($k in @(@('autoAccept', 'Otomatik kabul', 'Maç bulununca kabul eder.'),
                      @('autoRunes', 'Otomatik rün sayfası', 'Kilitleyince Master+ oyuncuların rün sayfasını, rakiplerine göre ayarlayıp kurar ("Claude: ..." adlı sayfa; diğer sayfalarına dokunmaz).'),
-                     @('itemSets', 'Eşya seti', 'Mağazaya maça göre eşya seti yazar ("Claude: ..." adlı set).'),
+                     @('itemSets', 'Eşya seti', 'Mağazaya maça göre eşya seti yazar ("Ascendo: ..." adlı set).'),
                      @('selectCard', 'Seçim kartı', 'Seçim ekranında istemcinin üstünde ban ve şampiyon önerisi kartı.'),
                      @('autoLive', 'Seçimde Canlı sayfasını aç', 'Seçim başlayınca bu uygulamada Canlı sayfasına geçer.'),
                      @('beep', 'Sesli uyarı', 'Maç kabul edilince ve öneriler gelince kısa bip.'))) { [void](Add-Kid $s1 (New-ToggleRow $k[0] $k[1] $k[2])) }

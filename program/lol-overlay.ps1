@@ -137,7 +137,7 @@ function Get-MinimapGeom([int]$GameH) {
       <DockPanel>
         <TextBlock x:Name="CloseBtn" DockPanel.Dock="Right" Text="✕" Foreground="#8A8A8A" FontSize="13"
                    Cursor="Hand" Margin="10,0,0,0" ToolTip="Bu seçim için gizle"/>
-        <TextBlock x:Name="Header" Text="CLAUDE" Foreground="#C8AA6E" FontWeight="Bold" FontSize="12"/>
+        <TextBlock x:Name="Header" Text="ASCENDO" Foreground="#C8AA6E" FontWeight="Bold" FontSize="12"/>
       </DockPanel>
       <TextBlock x:Name="Note" Foreground="#F0E6D2" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,0,0"/>
       <TextBlock x:Name="Recs" Foreground="#A09B8C" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
@@ -277,7 +277,7 @@ function Update-Scout([IntPtr]$G) {
     $sui.SClaude.Text = $note
     $sui.SClaude.Visibility = if ($note) { 'Visible' } else { 'Collapsed' }
     $sui.SGrid.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
-    if ($compact) { $sui.SHeader.Text = 'CLAUDE  ·  maç notları' }
+    if ($compact) { $sui.SHeader.Text = 'ASCENDO  ·  maç notları' }
     $r = New-Object OvlW32+RECT
     if ([OvlW32]::GetWindowRect($G, [ref]$r)) { $scWin.Left = $r.L + 14; $scWin.Top = $r.T + 14 }
     if (-not $scWin.IsVisible) { $scWin.Show() }
@@ -299,7 +299,7 @@ $SideSwap = @{ blue = 'red'; red = 'blue'; gromp = 'krugs'; krugs = 'gromp'; wol
 
 function New-Brush([string]$hex) { $b = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($hex)); $b.Freeze(); $b }
 $BrLine = New-Brush '#FF0AC8B9'; $BrShadow = New-Brush '#B0000000'; $BrCamp = New-Brush '#FFC8AA6E'
-$BrStart = New-Brush '#FF3DDC84'; $BrEnd = New-Brush '#FFFF9F43'; $BrDark = New-Brush '#FF0A1014'
+$BrStart = New-Brush '#FF3DDC84'; $BrEnd = New-Brush '#FFFF9F43'; $BrDark = New-Brush '#FF0A1014'; $BrMarkBg = New-Brush '#E60A1014'
 
 function Get-CampPx([string]$Key, [string]$Side, [double]$S) {
     if ($AbsPts.ContainsKey($Key)) { $p = $AbsPts[$Key] }
@@ -321,17 +321,20 @@ function Add-Arrow([Windows.Point]$a, [Windows.Point]$b, [double]$sz) {
     $pts.Add((New-Object Windows.Point ($mx + $ux * $sz), ($my + $uy * $sz)))
     $pts.Add((New-Object Windows.Point ($mx - $ux * $sz * 0.8 + $uy * $sz * 0.8), ($my - $uy * $sz * 0.8 - $ux * $sz * 0.8)))
     $pts.Add((New-Object Windows.Point ($mx - $ux * $sz * 0.8 - $uy * $sz * 0.8), ($my - $uy * $sz * 0.8 + $ux * $sz * 0.8)))
-    $pg.Points = $pts; $pg.Fill = $BrLine; $pg.Stroke = $BrDark; $pg.StrokeThickness = 1
+    $pg.Points = $pts; $pg.Fill = $BrLine
     [void]$mui.MapCanvas.Children.Add($pg)
 }
 function Add-Marker([Windows.Point]$p, [string]$label, $fill, [double]$r) {
     $e = New-Object Windows.Shapes.Ellipse
-    $e.Width = 2 * $r; $e.Height = 2 * $r; $e.Fill = $fill; $e.Stroke = $BrDark; $e.StrokeThickness = 1.5
+    # Küçük koyu daire, renkli ince halka ve renkli rakam: haritayı kapatmadan okunur
+    $e.Width = 2 * $r; $e.Height = 2 * $r; $e.Fill = $BrMarkBg; $e.Stroke = $fill; $e.StrokeThickness = 1.3
     Add-Shape $e ($p.X - $r) ($p.Y - $r)
     $t = New-Object Windows.Controls.TextBlock
-    $t.Text = $label; $t.Width = 2 * $r; $t.TextAlignment = 'Center'; $t.FontWeight = 'Bold'; $t.FontSize = [Math]::Max(9, $r * 1.15)
-    $t.Foreground = $BrDark
-    Add-Shape $t ($p.X - $r) ($p.Y - $r * 0.78)
+    $fs = [Math]::Max(8, $r * 1.25)
+    $t.Text = $label; $t.Width = 2 * $r; $t.Height = 2 * $r; $t.TextAlignment = 'Center'; $t.FontWeight = 'Bold'; $t.FontSize = $fs
+    $t.LineHeight = 2 * $r; $t.LineStackingStrategy = 'BlockLineHeight'
+    $t.Foreground = $fill
+    Add-Shape $t ($p.X - $r) ($p.Y - $r - $fs * 0.12)
 }
 
 # Sonraki turların sırası (seçimde belirlenen ilk turdan sabit kural): küçük kamplar 2:15'te, buff'lar 5:00'te
@@ -376,15 +379,16 @@ function Show-RouteOnMap($Route, [string]$Side, [double]$S, [switch]$Schematic, 
     $nDone = @($DoneIdx).Count
     $keep = @(for ($i = 0; $i -lt $all.Count; $i++) { if (-not (Test-StepDone $all $i $DoneIdx)) { $i } })
     $steps = @($keep | ForEach-Object { $all[$_] })
-    $r = [Math]::Max(8, $S * 0.03)
+    $r = [Math]::Max(5.5, $S * 0.021)   # eskiden 0.03: haritada fazla yer kaplıyordu
     # Yarı saydam; sonraki turlarda işaret kampın biraz üstünde ve daha ince (oyunun saniye sayacı açık kalsın)
     $mui.MapCanvas.Opacity = if ($Stage -ge 2) { 0.6 } else { 0.85 }
     $lift = if ($Stage -ge 2) { $r * 1.5 } else { 0 }
     $pts = @($steps | ForEach-Object { $q = Get-CampPx $_ $Side $S; New-Object Windows.Point $q.X, ($q.Y - $lift) })
     if ($Stage -ge 2) { $r = $r * 0.8 }
-    $thS = if ($Stage -ge 2) { 3 } else { 6 }; $thL = if ($Stage -ge 2) { 1.5 } else { 3 }
-    for ($i = 0; $i -lt $pts.Count - 1; $i++) { Add-Line $pts[$i] $pts[$i + 1] $BrShadow $thS }
-    for ($i = 0; $i -lt $pts.Count - 1; $i++) { Add-Line $pts[$i] $pts[$i + 1] $BrLine $thL; Add-Arrow $pts[$i] $pts[$i + 1] ($r * 0.6) }
+    $thS = if ($Stage -ge 2) { 2.4 } else { 3.2 }; $thL = if ($Stage -ge 2) { 1.1 } else { 1.5 }
+    # Sonraki turlarda çizgi yok: yol kendi üstünden geçip karışıyordu, sıra numarası yeter
+    if ($Stage -lt 2) { for ($i = 0; $i -lt $pts.Count - 1; $i++) { Add-Line $pts[$i] $pts[$i + 1] $BrShadow $thS } }
+    if ($Stage -lt 2) { for ($i = 0; $i -lt $pts.Count - 1; $i++) { Add-Line $pts[$i] $pts[$i + 1] $BrLine $thL; Add-Arrow $pts[$i] $pts[$i + 1] ($r * 0.5) } }
     for ($i = 0; $i -lt $pts.Count; $i++) {
         $fill = if ($i -eq 0) { $BrStart } elseif ($i -eq $pts.Count - 1) { $BrEnd } else { $BrCamp }
         $label = if ($steps[$i] -like 'scuttle*') { 'Y' } elseif ($steps[$i] -like 'gank*') { 'G' } else { [string]($keep[$i] + 1) }
@@ -493,12 +497,12 @@ function Update-Card {
         $t = (Get-Item $selFile).LastWriteTime
         if ($t -ne $st.SelTime) {
             $st.SelTime = $t
-            $ui.Recs.Text = ''; $ui.Rune.Text = ''; $ui.Header.Text = 'CLAUDE'
+            $ui.Recs.Text = ''; $ui.Rune.Text = ''; $ui.Header.Text = 'ASCENDO'
             if (& $fresh $t) {
                 try {
                     $s = Read-JsonFile $selFile
                     $rol = if ($s.myLane -and $RolTr.ContainsKey([string]$s.myLane)) { $RolTr[[string]$s.myLane] } else { '' }
-                    $ui.Header.Text = if ($rol) { "CLAUDE  ·  $rol" } else { 'CLAUDE' }
+                    $ui.Header.Text = if ($rol) { "ASCENDO  ·  $rol" } else { 'ASCENDO' }
                     $i = 0
                     $recs = @($s.recommendations | Select-Object -First 3 | ForEach-Object { $i++; '{0}. {1} {2}' -f $i, $_.champion, ([double]$_.score).ToString('0.0', $tr) })
                     $ui.Recs.Text = if ($recs.Count) { 'Asistan: ' + ($recs -join '  ·  ') } else { '' }
@@ -538,7 +542,7 @@ function Update-Card {
         $t = (Get-Item $noteFile).LastWriteTime
         if (& $fresh $t) { $noteText = ([IO.File]::ReadAllText($noteFile, [Text.Encoding]::UTF8)).Trim() }
     }
-    if (-not $noteText) { $noteText = 'Claude bakıyor…' }
+    if (-not $noteText) { $noteText = 'Hazırlanıyor…' }
     if ($ui.Note.Text -ne $noteText) { $ui.Note.Text = $noteText }
 }
 

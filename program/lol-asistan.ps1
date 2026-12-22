@@ -388,20 +388,20 @@ function Set-RunePage([hashtable]$Cred, [int]$Cid, [string]$Lane, [int[]]$Overri
     if ($perks.Count -ne 9) { Write-Log "Rün verisi eksik ($($perks.Count)/9)." 'DarkYellow'; return '' }
     $primary = $PerkStyle[$perks[0]]; $sub = $PerkStyle[$perks[4]]
     if (-not $primary -or -not $sub) { Write-Log 'Rün stilleri bulunamadı.' 'DarkYellow'; return '' }
-    $name = "Claude: $(Get-ChampName $Cid) $($LaneTr[$Lane])"
+    $name = "Ascendo: $(Get-ChampName $Cid) $($LaneTr[$Lane])"
     $body = @{ name = $name; primaryStyleId = $primary; subStyleId = $sub; selectedPerkIds = $perks; current = $true }
     $text = '{0} ({1}) + {2}: {3}' -f $PerkName[$primary], $PerkName[$perks[0]], $PerkName[$sub], (($perks[1..5] | ForEach-Object { $PerkName[$_] }) -join ', ')
     if ($Why) { $text += " · $Why" }
 
     if ($DryRun) { Write-Log "[DryRun] Rün sayfası hazırlandı: $text" 'Magenta'; return $text }
     $pages = @(Invoke-Lcu $Cred 'GET' '/lol-perks/v1/pages')
-    $mine = $pages | Where-Object { $_.isEditable -and ([string]$_.name).StartsWith('Claude') } | Select-Object -First 1
+    $mine = $pages | Where-Object { $_.isEditable -and ([string]$_.name) -match '^(Ascendo|Claude)' } | Select-Object -First 1
     if ($mine) {
         try { Invoke-Lcu $Cred 'DELETE' "/lol-perks/v1/pages/$($mine.id)" | Out-Null } catch { }
     } else {
         $inv = Invoke-Lcu $Cred 'GET' '/lol-perks/v1/inventory'
         if (-not $inv.canAddCustomPage) {
-            Write-Log "Rün sayfası kurulamadı: boş sayfa yeri yok. Bir sayfanın adını 'Claude' ile başlat ya da birini sil." 'Red'
+            Write-Log "Rün sayfası kurulamadı: boş sayfa yeri yok. Bir sayfanın adını 'Ascendo' ile başlat ya da birini sil." 'Red'
             return $text
         }
     }
@@ -423,7 +423,7 @@ function Show-Plan($Plan) {
 }
 
 function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
-    # Oyun içi mağazada "Claude: <şampiyon>" seti. Senin diğer setlerine dokunmaz.
+    # Oyun içi mağazada "Ascendo: <şampiyon>" seti. Senin diğer setlerine dokunmaz.
     $blk = { param([string]$Title, $Ids) [ordered]@{ type = $Title; items = @(@($Ids) | Where-Object { $_ } | ForEach-Object { [ordered]@{ id = [string]$_; count = 1 } }) } }
     $blocks = @()
     if (@($Plan.start).Count) { $blocks += & $blk 'Başlangıç (Master+ en popüler)' $Plan.start }
@@ -440,13 +440,13 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
         $n++
         $blocks += & $blk ("$n. eşya" + $(if ($it.why) { ": $($it.why)" } else { '' })) @($it.id)
     }
-    $title = "Claude: $(Get-ChampName $Cid)"
+    $title = "Ascendo: $(Get-ChampName $Cid)"
     if ($DryRun) { Write-Log "[DryRun] Eşya seti hazırlandı: $title ($($blocks.Count) blok)" 'Magenta'; return }
     $sid = (Invoke-Lcu $Cred 'GET' '/lol-summoner/v1/current-summoner').summonerId
     $cur = Invoke-Lcu $Cred 'GET' "/lol-item-sets/v1/item-sets/$sid/sets"
     $backup = Join-Path $DataDir 'esya-setleri-yedek.json'
     if (-not (Test-Path $backup)) { $cur | ConvertTo-Json -Depth 20 | Set-Content $backup -Encoding UTF8 }   # ilk yazımdan önce yedek
-    $keep = @($cur.itemSets | Where-Object { -not ([string]$_.title).StartsWith('Claude') })
+    $keep = @($cur.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
     $new = [ordered]@{
         title = $title; type = 'custom'; map = 'any'; mode = 'any'; sortrank = 0; startedFrom = 'blank'
         associatedChampions = @($Cid); associatedMaps = @(11); preferredItemSlots = @(); blocks = $blocks
@@ -456,8 +456,8 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     Invoke-Lcu $Cred 'PUT' "/lol-item-sets/v1/item-sets/$sid/sets" $body | Out-Null
     $after = Invoke-Lcu $Cred 'GET' "/lol-item-sets/v1/item-sets/$sid/sets"
     $mine = @($after.itemSets | Where-Object { $_.title -eq $title })
-    $others = @($after.itemSets | Where-Object { -not ([string]$_.title).StartsWith('Claude') })
-    if ($mine.Count -and $others.Count -eq $keep.Count) { Write-Log "Eşya seti kuruldu: $title (mağazada 'Claude' setini seç)" 'Green' }
+    $others = @($after.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
+    if ($mine.Count -and $others.Count -eq $keep.Count) { Write-Log "Eşya seti kuruldu: $title (mağazada 'Ascendo' setini seç)" 'Green' }
     else { Write-Log "Eşya seti doğrulanamadı (benim: $($mine.Count), diğer: $($others.Count)/$($keep.Count))" 'Red' }
 }
 
