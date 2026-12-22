@@ -188,7 +188,7 @@ foreach ($n in 'Root', 'MapTitle', 'MapWarn', 'MapGold', 'MapCanvas') { $mui[$n]
   <Border Background="#E60A1014" BorderBrush="#C8AA6E" BorderThickness="1" CornerRadius="6" Padding="10,6,10,8">
     <StackPanel>
       <DockPanel>
-        <TextBlock x:Name="SClose" DockPanel.Dock="Right" Text="✕" Foreground="#A09B8C" FontSize="13" Cursor="Hand" Margin="10,0,0,0"/>
+        <TextBlock x:Name="SClose" DockPanel.Dock="Right" Text="✕" Visibility="Collapsed"/>
         <TextBlock x:Name="SHeader" Foreground="#C8AA6E" FontWeight="Bold" FontSize="12"/>
       </DockPanel>
       <TextBlock x:Name="SClaude" Foreground="#C8AA6E" FontSize="12" TextWrapping="Wrap" MaxWidth="560" Margin="0,3,0,2"/>
@@ -253,13 +253,15 @@ function Show-Scout($J) {
 }
 
 function Update-Scout([IntPtr]$G) {
-    # Sol üst: yükleme ekranında ve ilk 90 sn tam tablo; sonra oyun boyunca kısa hali (Claude notu + özet)
+    # Sol üst: yükleme ekranında ve ilk 90 sn tam tablo; sonra sadece yeni bir not gelince 30 sn. Tıklamalar hep oyuna geçer.
     $note = ''; $nt = [datetime]::MinValue
     if (Test-Path $noteFile) {
         $nt = (Get-Item $noteFile).LastWriteTime
         if ($nt -ge $st.GameStart.AddMinutes(-15)) { $note = ([IO.File]::ReadAllText($noteFile, [Text.Encoding]::UTF8)).Trim() }
     }
-    if ($note -and $nt -ne $st.NoteStamp) { $st.NoteStamp = $nt; $st.ScoutHidden = $false }   # yeni not gelince pencere yeniden açılır
+    if ($note -and $nt -ne $st.NoteStamp) { $st.NoteStamp = $nt; $st.NoteAt = Get-Date; $st.ScoutHidden = $false }   # yeni not gelince pencere yeniden açılır
+    # Pencere tıklanamadığı için kendi kapanır: tablo ilk 90 saniye, yeni bir not 30 saniye görünür; sonra ekran boş kalır
+    if ($st.GameTime -ge 90) { if (-not $note -or -not $st.NoteAt -or ((Get-Date) - $st.NoteAt).TotalSeconds -gt 30) { if ($scWin.IsVisible) { $scWin.Hide() }; return } }
     $t = [datetime]::MinValue
     $hasScout = Test-Path $scoutFile
     if ($hasScout) { $t = (Get-Item $scoutFile).LastWriteTime; $hasScout = $t -ge $st.GameStart }
@@ -400,9 +402,11 @@ $win.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
     [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80))
 })
+# Oyunun üstündeki sol üst pencere tıklamayı yutmamalı: WS_EX_TRANSPARENT (0x20) + WS_EX_LAYERED (0x80000) ile fare oyuna geçer.
+# (Eskiden tıklanabiliyordu; kapatma çarpısını ıskalayan her tıklama oyuna gitmiyordu.)
 $scWin.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $scWin).Handle
-    [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80))
+    [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80 -bor 0x20 -bor 0x80000))
 })
 $sui.SClose.Add_MouseLeftButtonUp({ $st.ScoutHidden = $true; $scWin.Hide() })
 $mapWin.Add_SourceInitialized({
