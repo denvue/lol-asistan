@@ -59,7 +59,7 @@ function Get-Ayar([string]$Key) {
 }
 
 $Lanes   = 'top', 'jungle', 'middle', 'bottom', 'support'
-$LaneTr  = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişancı'; support = 'Destek' }
+$LaneTr  = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişancı'; support = 'Destek'; aram = 'ARAM' }
 $LcuLane = @{ top = 'top'; jungle = 'jungle'; middle = 'middle'; bottom = 'bottom'; utility = 'support' }
 
 # --- Veriler -------------------------------------------------------------------------------
@@ -75,7 +75,7 @@ $Champ = @{}          # id -> @{ Name; Tags; Dmg }
 function Initialize-Champions([hashtable]$Cred) {
     if ($Champ.Count) { return }
     foreach ($c in (Invoke-Lcu $Cred 'GET' '/lol-game-data/assets/v1/champion-summary.json')) {
-        if ($c.id -gt 0) { $Champ[[int]$c.id] = @{ Name = $c.name; Tags = @($c.roles); Dmg = $null } }
+        if ($c.id -gt 0) { $Champ[[int]$c.id] = @{ Name = $c.name; Alias = [string]$c.alias; Tags = @($c.roles); Dmg = $null } }
     }
 }
 function Get-ChampName([int]$Id) { if ($Champ.ContainsKey($Id)) { $Champ[$Id].Name } else { "#$Id" } }
@@ -372,6 +372,11 @@ function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [objec
     try { $state | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $DataDir 'son-secim.json') -Encoding UTF8 } catch { }
 }
 
+# ARAM ailesi mi (Sonsuz Uçurum haritası: normal ARAM ve Şamata)?
+function Test-Aram([hashtable]$Cred) {
+    try { $g = Invoke-Lcu $Cred 'GET' '/lol-gameflow/v1/session'; return ([int]$g.map.id -eq 12 -or [string]$g.gameData.queue.gameMode -eq 'ARAM') } catch { return $false }
+}
+
 # --- Rün sayfası ---------------------------------------------------------------------------------
 function Set-RunePage([hashtable]$Cred, [int]$Cid, [string]$Lane, [int[]]$Override = @(), [string]$Why = '') {
     if ($Override.Count -eq 9) {
@@ -414,7 +419,7 @@ function Set-RunePage([hashtable]$Cred, [int]$Cid, [string]$Lane, [int[]]$Overri
 
 # --- Eşya planı: ekrana yaz ve istemciye eşya seti olarak kaydet ------------------------------------
 function Show-Plan($Plan) {
-    Write-Log ("Eşya planı ({0}, {1} oyun): {2}" -f $(if ($Plan.tier -eq 'master_plus') { 'Master+' } else { 'Emerald+' }), $Plan.games, (Format-PlanShort $Plan)) 'Green'
+    Write-Log ("Eşya planı ({0}, {1} oyun): {2}" -f $(if ($Plan.tier -eq 'master_plus') { 'Master+' } elseif ($Plan.tier -eq 'aram') { 'ARAM' } else { 'Emerald+' }), $Plan.games, (Format-PlanShort $Plan)) 'Green'
     $i = 0
     foreach ($it in $Plan.items) { $i++; if ($it.why) { Write-Host "   $i. $($it.name): $($it.why)" } }
     if ($Plan.bootsWhy) { Write-Host "   Bot $($Plan.bootsName): $($Plan.bootsWhy)" }
@@ -426,7 +431,7 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     # Oyun içi mağazada "Ascendo: <şampiyon>" seti. Senin diğer setlerine dokunmaz.
     $blk = { param([string]$Title, $Ids) [ordered]@{ type = $Title; items = @(@($Ids) | Where-Object { $_ } | ForEach-Object { [ordered]@{ id = [string]$_; count = 1 } }) } }
     $blocks = @()
-    if (@($Plan.start).Count) { $blocks += & $blk 'Başlangıç (Master+ en popüler)' $Plan.start }
+    if (@($Plan.start).Count) { $blocks += & $blk $(if ($Plan.tier -eq 'aram') { 'Başlangıç (ARAM en popüler)' } else { 'Başlangıç (Master+ en popüler)' }) $Plan.start }
     if ($Plan.early) {
         $ah = @($Plan.items | Where-Object { (Get-ItemFlags $_.id) -contains 'antiheal' })[0]
         $comp = if ($ah) { @($ItemsDb."$($ah.id)".from | Where-Object { (Get-ItemFlags $_) -contains 'antiheal' })[0] } else { $null }
@@ -449,7 +454,7 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     $keep = @($cur.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
     $new = [ordered]@{
         title = $title; type = 'custom'; map = 'any'; mode = 'any'; sortrank = 0; startedFrom = 'blank'
-        associatedChampions = @($Cid); associatedMaps = @(11); preferredItemSlots = @(); blocks = $blocks
+        associatedChampions = @($Cid); associatedMaps = @(11, 12); preferredItemSlots = @(); blocks = $blocks
         uid = [guid]::NewGuid().ToString()
     }
     $body = [ordered]@{ accountId = $cur.accountId; itemSets = @($keep + $new); timestamp = [long]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) }
@@ -537,7 +542,7 @@ $metaMsg = if ($Meta) { "yama $($Meta.patch), $($Meta.tier)" } else { 'YOK (meta
 Write-Log "Ascendo başladı. Meta verisi: $metaMsg. Durdurmak için Ctrl+C." 'Cyan'
 
 $cred = $null; $lastPhase = ''; $acceptedCount = 0
-$csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''
+$csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $aramFor = ''; $isAram = $false
 
 while ($true) {
     if ($ParentPid -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { Write-Log 'Uygulama kapandı, asistan duruyor.'; break }
@@ -558,7 +563,7 @@ while ($true) {
         $labels = @{ 'None' = 'Ana ekran'; 'Lobby' = 'Lobide'; 'Matchmaking' = 'Sırada (maç aranıyor)'; 'ReadyCheck' = 'Maç bulundu!'
                      'ChampSelect' = 'Şampiyon seçimi'; 'InProgress' = 'Oyunda'; 'EndOfGame' = 'Oyun bitti' }
         Write-Log ("Durum: " + $(if ($labels.ContainsKey($phase)) { $labels[$phase] } else { $phase }))
-        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = '' }
+        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $aramFor = ''; $isAram = Test-Aram $cred }
         if ($phase -eq 'EndOfGame')   { try { Update-Profile $cred } catch { } }
         $lastPhase = $phase
     }
@@ -627,6 +632,20 @@ while ($true) {
                             Show-Plan $plan
                             try { Set-ItemSet $cred $info.MyPick $plan } catch { Write-Log "Eşya seti yazılamadı: $($_.Exception.Message)" 'Red' }
                         }
+                    }
+                    # ARAM: koridor yok, rakip görünmez. Şampiyon belli olunca (zar atınca da) ARAM'ın en popüler rün ve eşyaları kurulur.
+                    if ($isAram -and $ItemsDb -and $info.MyPick -gt 0 -and "$($info.MyPick)" -ne $aramFor) {
+                        $aramFor = "$($info.MyPick)"
+                        try {
+                            $slug = ([string]$Champ[$info.MyPick].Alias).ToLower(); if ($slug -eq 'monkeyking') { $slug = 'wukong' }
+                            $plan = $null
+                            if (Get-AramBuild $info.MyPick $slug $DataDir) { $plan = Get-ItemPlan $cred $info.MyPick 'aram' @() }
+                            if (-not $plan) { Write-Log "$(Get-ChampName $info.MyPick) için ARAM verisi yok." 'DarkYellow' }
+                            else {
+                                if (-not $NoRunes -and (Get-Ayar 'autoRunes') -and $plan.runes) { $runeText = Set-RunePage $cred $info.MyPick 'aram' @($plan.runes) '' }
+                                if (-not $NoItems -and (Get-Ayar 'itemSets')) { Show-Plan $plan; Set-ItemSet $cred $info.MyPick $plan }
+                            }
+                        } catch { Write-Log "ARAM rün/eşya kurulamadı: $($_.Exception.Message)" 'Red' }
                     }
                     Save-State $info $recs $runeText $banRecs $banStatus
                     if ($Meta -and $info.MyLane -eq 'jungle' -and $info.MyPick -gt 0) {
