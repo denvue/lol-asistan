@@ -315,7 +315,7 @@ $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $App
 $ui = @{}
 foreach ($n in 'Root', 'Logo', 'NavHome', 'NavMatches', 'PageMatches', 'MatchesBody', 'PageMatch', 'MatchBody', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
-               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'NavAugs', 'PageAugs', 'AugsBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
+               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'NavAugs', 'PageAugs', 'AugsBody', 'NavComps', 'PageComps', 'CompsBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 # Simge dosyasının adı bilerek 'ascendo.ico': Windows kısayol simgesini dosya yoluna göre hafızada tutar, eski yolda (ikon.ico) eski resmi göstermeyi sürdürür
 $iconPath = Join-Path $Root 'ascendo.ico'
 if (-not (Test-Path $iconPath)) { $iconPath = Join-Path $Root 'ikon.ico' }
@@ -339,6 +339,7 @@ function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; 
 . (Join-Path $AppDir 'koc.ps1')
 . (Join-Path $AppDir 'mac.ps1')
 . (Join-Path $AppDir 'takviye.ps1')
+. (Join-Path $AppDir 'kompler.ps1')
 . (Join-Path $AppDir 'his.ps1')
 # Yazi tipi dosyalari varsa (app\fontlar\*.ttf) pencere ve basliklar onu kullanir
 $fontDir = Join-Path $AppDir 'fontlar'
@@ -366,9 +367,9 @@ if ($ProfilOrnek) {
 }
 
 function Show-Page([string]$Name) {
-    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageAugs', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
+    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageAugs', 'PageComps', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
     $st.Page = $Name; $st.AnimNext = $true; $swPage = [Diagnostics.Stopwatch]::StartNew()
-    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageAugs = 'NavAugs'; PageSettings = 'NavSettings' }[$Name]
+    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageAugs = 'NavAugs'; PageComps = 'NavComps'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
         switch ($Name) {
@@ -377,6 +378,7 @@ function Show-Page([string]$Name) {
             'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live }
             'PageChamps' { Render-Champs }
             'PageAugs' { Render-Augs }
+            'PageComps' { Render-Comps }
             'PageSettings' { Render-Settings }
         }
     } catch { Write-AppLog "$Name çizilemedi: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
@@ -390,6 +392,7 @@ $ui.NavMatches.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageMatches' } }
 $ui.NavLive.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageLive' } })
 $ui.NavChamps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageChamps' } })
 $ui.NavAugs.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageAugs' } })
+$ui.NavComps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageComps' } })
 $ui.NavSettings.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageSettings' } })
 
 # Pencere düğmeleri; büyütülünce kenarlar ekrandan taşmasın
@@ -504,6 +507,10 @@ function Start-Prefetch {
     foreach ($r in $DD.Rune.Values) { $want["rune|$($r.Icon)"] = 1 }
     foreach ($s in $DD.Style.Values) { $want["rune|$($s.Icon)"] = 1 }
     foreach ($s in $DD.Spell.Values) { $want["spell|$($s.Id)"] = 1 }
+    if ($TftDb) {   # TFT komp sayfasının şampiyon ve özellik simgeleri
+        foreach ($id in @($TftDb['sampiyon'].Keys)) { $want["tft-champion|$id"] = 1 }
+        foreach ($id in @($TftDb['ozellik'].Keys)) { $want["tft-trait|$id"] = 1 }
+    }
     foreach ($fn in 'StatModsAdaptiveForceIcon', 'StatModsAttackSpeedIcon', 'StatModsCDRScalingIcon', 'StatModsMovementSpeedIcon', 'StatModsHealthScalingIcon', 'StatModsHealthPlusIcon', 'StatModsTenacityIcon', 'StatModsArmorIcon', 'StatModsMagicResIcon.MagicResist_Fix') { $want["rune|perk-images/StatMods/$fn.png"] = 1 }
     $list = @()
     foreach ($k in $want.Keys) {
@@ -511,7 +518,8 @@ function Start-Prefetch {
         if ($kind -eq 'item' -and ($key -notmatch '^\d+$' -or $key -in '0', '9999')) { continue }   # 9999: bot yok
         $name = "$kind-$($key -creplace '[^A-Za-z0-9_.-]', '_')"; if (-not $name.EndsWith('.png')) { $name += '.png' }
         if (-not $ImgHave.Contains($name)) {
-            $url = if ($kind -eq 'rune') { "https://ddragon.leagueoflegends.com/cdn/img/$key" } else { "https://ddragon.leagueoflegends.com/cdn/$($DD.Ver)/img/$kind/$key.png" }
+            $ver = if ($kind -like 'tft-*') { [string]$TftDb['dd'] } else { $DD.Ver }   # TFT kimlikleri verinin doğrulandığı sürüme ait
+            $url = if ($kind -eq 'rune') { "https://ddragon.leagueoflegends.com/cdn/img/$key" } else { "https://ddragon.leagueoflegends.com/cdn/$ver/img/$kind/$key.png" }
             $list += , @($url, (Join-Path $ImgDir $name))
         }
     }
@@ -540,7 +548,7 @@ function Start-Prefetch {
     }
 }
 function Invoke-Rerender {
-    switch ($st.Page) { 'PageHome' { Render-Home } 'PageMatches' { Render-Matches } 'PageMatch' { Render-Match } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageAugs' { Render-Augs } 'PageSettings' { Render-Settings } }
+    switch ($st.Page) { 'PageHome' { Render-Home } 'PageMatches' { Render-Matches } 'PageMatch' { Render-Match } 'PageLive' { $st.SelSig = ''; $st.LiveSig = ''; Render-Live } 'PageChamps' { Render-Champs } 'PageChamp' { Render-Champ } 'PageAugs' { Render-Augs } 'PageComps' { Render-Comps } 'PageSettings' { Render-Settings } }
 }
 
 # --- Motorlar: asistan ve oyun içi panel ---------------------------------------------------------------
@@ -675,9 +683,15 @@ function Step-Snapshot {
         6 { Save-Shot 'sampiyonlar' $win.Content; Open-Champ 64 'jungle' }
         7 { Save-Shot 'sampiyon' $win.Content; Save-Shot 'sampiyon-tam' $ui.ChampBody; $st.AugMode = 'mayhem'; Show-Page 'PageAugs' }
         8 { Save-Shot 'takviye-aram' $win.Content; Save-Shot 'takviye-aram-tam' $ui.AugsBody; $st.AugMode = 'arena'; $st.AugRar = 'P'; Render-Augs }
-        9 { Save-Shot 'takviye-arena-prizmatik' $win.Content; $st.AugRar = ''; Show-Page 'PageSettings' }
-        10 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
-        11 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
+        9 { Save-Shot 'takviye-arena-prizmatik' $win.Content; $st.AugRar = ''; Show-Page 'PageComps' }
+        10 {
+            if ($st.TftKuyruk) { return }   # satırlar parça parça çizilir: bitmesini bekle
+            Save-Shot 'kompler' $win.Content; Save-Shot 'kompler-tam' $ui.CompsBody; $st.TftAra = 'jinx'; Render-Comps
+        }
+        11 { if ($st.TftKuyruk) { return }; Save-Shot 'kompler-arama' $win.Content; $st.TftAra = 'zzz'; Render-Comps }
+        12 { Save-Shot 'kompler-bos' $win.Content; $st.TftAra = ''; Show-Page 'PageSettings' }
+        13 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
+        14 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
     }
     $snap.Step++
 }

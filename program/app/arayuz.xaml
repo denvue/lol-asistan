@@ -349,6 +349,7 @@
           </Grid>
           <RadioButton x:Name="NavChamps" Style="{StaticResource Nav}" Content="Şampiyonlar" Tag="&#xE716;"/>
           <RadioButton x:Name="NavAugs" Style="{StaticResource Nav}" Content="Takviyeler" Tag="&#xE734;"/>
+          <RadioButton x:Name="NavComps" Style="{StaticResource Nav}" Content="TFT Kompları" Tag="&#xE80A;"/>
           <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" Content="Ayarlar" Tag="&#xE713;"/>
         </StackPanel>
                 <TextBlock Grid.Row="2" x:Name="PatchLbl" Foreground="#6E6E78" FontSize="10.5" HorizontalAlignment="Center" Margin="0,0,0,16"/>
@@ -411,6 +412,9 @@
           </ScrollViewer>
           <ScrollViewer x:Name="PageAugs" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel x:Name="AugsBody" Margin="28,10,28,28"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PageComps" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel x:Name="CompsBody" Margin="28,10,28,28"/>
           </ScrollViewer>
           <ScrollViewer x:Name="PageMatches" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel x:Name="MatchesBody" Margin="28,10,28,28"/>
