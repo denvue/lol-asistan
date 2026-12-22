@@ -7,6 +7,7 @@
 #   Kullanım: . .\lol-items.ps1; Initialize-ItemData $DataDir; Get-ItemPlan ...
 
 $ItemsDb = $null; $BuildsDb = $null
+. "$PSScriptRoot\build-parse.ps1"
 function Initialize-ItemData([string]$Dir) {
     $f = Join-Path $Dir 'items.json'; $b = Join-Path $Dir 'builds.json'
     if (Test-Path $f) { $script:ItemsDb = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json }
@@ -87,7 +88,39 @@ function Get-SitBonus([string[]]$Flags, [hashtable]$P, [hashtable]$Have) {
     @{ B = $b; Why = ($why -join '; ') }
 }
 
+# ARAM build'i: şampiyon belli olunca tek sayfa indirilir, 3 gün saklanır (data\cache\aram).
+# İndirilemezse eski kayıt kullanılır. Sonuç "<id>|aram" anahtarıyla build tablosuna eklenir.
+$AramDb = @{}
+function Get-AramBuild([int]$Cid, [string]$Slug, [string]$Dir) {
+    if ($AramDb.ContainsKey($Cid)) { return $AramDb[$Cid] }
+    $cdir = Join-Path $Dir 'cache\aram'
+    $f = Join-Path $cdir "$Cid.json"
+    $e = $null
+    if ((Test-Path $f) -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalDays -lt 3) {
+        try { $e = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $e = $null }
+    }
+    if (-not $e -and $Slug) {
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8
+            $wc.Headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+            $r = ConvertFrom-BuildPage ($wc.DownloadString("https://lolalytics.com/lol/$Slug/aram/build/"))
+            $r['tier'] = 'aram'
+            New-Item -ItemType Directory -Force $cdir | Out-Null
+            $txt = $r | ConvertTo-Json -Depth 9 -Compress
+            [IO.File]::WriteAllText($f, $txt, (New-Object Text.UTF8Encoding $false))
+            $e = $txt | ConvertFrom-Json
+        } catch {
+            if (Test-Path $f) { try { $e = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { } }
+            if (-not $e) { throw }
+        }
+    }
+    if ($e) { $script:AramDb[$Cid] = $e }
+    $e
+}
+
 function Get-BuildEntry([int]$Cid, [string]$Lane) {
+    if ($Lane -eq 'aram') { return $AramDb[$Cid] }
     if (-not $BuildsDb) { return $null }
     $e = $BuildsDb."$Cid|$Lane"
     if (-not $e) { foreach ($l in 'top', 'jungle', 'middle', 'bottom', 'support') { $e = $BuildsDb."$Cid|$l"; if ($e) { break } } }
