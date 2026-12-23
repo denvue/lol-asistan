@@ -619,7 +619,7 @@ function Render-LiveSelect {
     $bans = @($sel['banRecommendations'])
     if ($bans.Count -and ([string]$sel['banStatus'] -eq 'bekliyor' -or -not $sel['locked'])) {
         $bs = New-Stack 'Vertical'
-        [void](Add-Kid $bs (New-Head 'Ban Önerileri' $(if ($sel['banStatus'] -eq 'bekliyor') { 'Ban aşaması: rolüne ve muhtemel şampiyonuna göre' } else { 'Banlar bitti' }) '0,0,0,14'))
+        [void](Add-Kid $bs (New-Head 'Ban Önerileri' $(if ($sel['banStatus'] -eq 'bekliyor') { 'Tıkladığın şampiyon istemcide banlanır. Rolüne ve gösterdiğin şampiyona göre.' } else { 'Banlar bitti' }) '0,0,0,14'))
         $ug = New-Object Windows.Controls.Primitives.UniformGrid; $ug.Columns = [Math]::Min(5, $bans.Count); $ug.Rows = 1
         foreach ($x in $bans) {
             $cid = [int]$x['id']
@@ -633,10 +633,33 @@ function Render-LiveSelect {
             $tn = New-T $(if ($cid) { Get-CName $cid } else { [string]$x['champion'] }) 13 $C.Text 'SemiBold' '0,8,0,0'; $tn.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $tn)
             $tw = New-Wrap ([string]$x['why']) 11 $C.Sub '0,4,0,0'; $tw.TextAlignment = 'Center'; [void](Add-Kid $ts $tw)
             $t.Child = $ts
+            $t.Cursor = [Windows.Input.Cursors]::Hand; $t.Tag = "$cid|$(if ($cid) { Get-CName $cid } else { [string]$x['champion'] })"; $t.ToolTip = 'Tıkla: istemcide banla'
+            $t.Add_MouseLeftButtonUp({
+                param($sender, $e)
+                $p = ([string]$sender.Tag).Split('|')
+                try {
+                    if (-not $st.Cred) { Show-Toast 'İstemciye bağlı değil.' }
+                    else {
+                        switch (Invoke-BanChampion $st.Cred ([int]$p[0])) {
+                            'banlandi'    { Show-Toast "$($p[1]) banlandı" }
+                            'isaretlendi' { Show-Toast "$($p[1]) işaretlendi. Ban sıran gelince bir kez daha tıkla." 5 }
+                            default       { Show-Toast 'Atılacak banın yok.' }
+                        }
+                    }
+                } catch { Show-Toast "Banlanamadı: $($_.Exception.Message)" 5 }
+            })
             [void](Add-Kid $ug $t)
         }
         [void](Add-Kid $bs $ug)
         [void](Add-Kid $left (New-Card $bs))
+    }
+    # Gösterdiğin şampiyon
+    $hv = $sel['hover']
+    if ($hv -and -not $sel['locked'] -and @($hv['lines']).Count) {
+        $hs = New-Stack 'Vertical'
+        [void](Add-Kid $hs (New-Head "Gösterdiğin: $([string]$hv['champion'])" 'Bu rolde kime karşı zorlanır, kime karşı rahat' '0,0,0,10'))
+        foreach ($ln in @($hv['lines'] | Select-Object -Skip 1)) { [void](Add-Kid $hs (New-Wrap ([string]$ln) 13 $C.Text '0,0,0,6')) }
+        [void](Add-Kid $left (New-Card $hs))
     }
     # Şampiyon önerileri
     $recs = @($sel['recommendations'] | Select-Object -First 5)
@@ -907,6 +930,7 @@ function Render-Settings {
     foreach ($k in @(@('scout', 'Oyuncu analizi', 'Yükleme ekranında sol üstte 10 oyuncunun derecesi, ustalığı ve son maçları.'),
                      @('minimapRoute', 'Orman rotası', 'Ormancıysan mini haritada ilk tur ve sonraki turlar; kestiğin kamp rotadan kalkar.'),
                      @('itemStrip', 'ŞİMDİ AL şeridi ve altın farkı', 'Mini haritanın üstünde alınacak parça ve koridor koridor altın farkı.'),
+                     @('tips', 'Kısa ipuçları', 'Bir şey değişince haritanın üstünde 6 saniye görünür: altının yetti, plan değişti, bir rakip beslendi.'),
                      @('tabGold', 'Tab altın farkı', 'Tab''a basılı tutunca skor tablosunun yanında farklar.'),
                      @('skillHint', 'Beceri işareti', 'Seviye atlayınca hangi yeteneği geliştireceğin, yetenek çubuğunun üstünde.'))) { [void](Add-Kid $s2 (New-ToggleRow $k[0] $k[1] $k[2])) }
     [void](Add-Kid $b (New-Card $s2 '0,0,0,16' '24'))

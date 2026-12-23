@@ -76,3 +76,16 @@ function Invoke-Lcu([hashtable]$Cred, [string]$Method, [string]$Path, $Body = $n
     if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
     return ($raw | ConvertFrom-Json)
 }
+
+# Oyuncu bir ban önerisine tıklayınca çağrılır (kendiliğinden asla çağrılmaz).
+# Dönen: 'banlandi' (sıra sendeydi, ban atıldı), 'isaretlendi' (sıra henüz gelmedi, niyet olarak gösterildi), 'yok' (atılacak banın yok)
+function Invoke-BanChampion([hashtable]$Cred, [int]$Cid) {
+    $s = Invoke-Lcu $Cred 'GET' '/lol-champ-select/v1/session'
+    $mine = @(foreach ($grp in $s.actions) { foreach ($a in $grp) { if ($a.type -eq 'ban' -and $a.actorCellId -eq $s.localPlayerCellId -and -not $a.completed) { $a } } })
+    if (-not $mine.Count) { return 'yok' }
+    $act = @($mine | Where-Object { $_.isInProgress })[0]
+    if (-not $act) { $act = $mine[0] }
+    Invoke-Lcu $Cred 'PATCH' "/lol-champ-select/v1/session/actions/$($act.id)" @{ championId = $Cid } | Out-Null
+    if ($act.isInProgress) { Invoke-Lcu $Cred 'POST' "/lol-champ-select/v1/session/actions/$($act.id)/complete" | Out-Null; return 'banlandi' }
+    'isaretlendi'
+}

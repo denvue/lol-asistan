@@ -280,6 +280,32 @@ function Get-BanRecommendations([hashtable]$Info, [object[]]$Recs, $S) {
     }
     @($out | Sort-Object Value -Descending | Select-Object -First 5)
 }
+# Seçimde gösterdiğin (henüz kilitlemediğin) şampiyon: bu rolde kime karşı zorlanır, kime karşı rahat, bu maçtaki rakiplere karşı nasıl
+function Get-HoverInfo([hashtable]$Info, $S) {
+    if (-not $Meta -or -not $Info.MyLane -or $Info.MyLocked) { return $null }
+    $me = $S.myTeam | Where-Object { $_.cellId -eq $S.localPlayerCellId } | Select-Object -First 1
+    $cid = if ($Info.MyPick -gt 0) { $Info.MyPick } else { [int]$me.championPickIntent }
+    if ($cid -le 0) { return $null }
+    $lane = $Info.MyLane; $name = Get-ChampName $cid
+    $d = $Meta.lanes.$lane."$cid"
+    if (-not $d) { return [ordered]@{ id = $cid; champion = $name; lines = @("$name $($LaneTr[$lane]) rolünde çok az oynanıyor, karşılaşma verisi yok."); counters = @() } }
+    $base = [double]$d.wr
+    $fmt = { param($v) $(if ($v -ge 0) { '+' } else { '−' }) + ([Math]::Abs($v)).ToString('0.0', [Globalization.CultureInfo]'tr-TR') }
+    $rows = @()
+    if ($d.vs -and $d.vs.$lane) { foreach ($p in $d.vs.$lane.PSObject.Properties) { $x = Get-Shrunk $p.Value $base; if ($null -ne $x) { $rows += [pscustomobject]@{ Cid = [int]$p.Name; D = [double]$x } } } }
+    $gone = @($Info.Bans) + @($Info.AllyLanes.Keys)
+    $worst = @($rows | Where-Object { $_.D -le -0.5 -and $gone -notcontains $_.Cid } | Sort-Object D | Select-Object -First 3)
+    $best = @($rows | Where-Object { $_.D -ge 0.5 } | Sort-Object D -Descending | Select-Object -First 3)
+    $lines = @('{0} · {1} · %{2} kazanma' -f $name, $LaneTr[$lane], $base.ToString('0.0', [Globalization.CultureInfo]'tr-TR'))
+    if ($worst.Count) { $lines += 'Zorlandığı: ' + (($worst | ForEach-Object { "$(Get-ChampName $_.Cid) ($(& $fmt $_.D))" }) -join ' · ') }
+    if ($best.Count) { $lines += 'Rahat ettiği: ' + (($best | ForEach-Object { "$(Get-ChampName $_.Cid) ($(& $fmt $_.D))" }) -join ' · ') }
+    $vs = @()
+    foreach ($e in $Info.EnemyLanes.Keys) { $el = $Info.EnemyLanes[$e]; if ($d.vs -and $d.vs.$el) { $x = Get-Shrunk $d.vs.$el."$e" $base; if ($null -ne $x) { $vs += "$(Get-ChampName $e) $(& $fmt $x)" } } }
+    if ($vs.Count) { $lines += 'Bu maçtaki rakiplere karşı: ' + ($vs -join ' · ') }
+    $free = @($worst | Where-Object { @($Info.EnemyLanes.Keys) -notcontains $_.Cid })
+    [ordered]@{ id = $cid; champion = $name; lines = $lines; counters = @($free | ForEach-Object { [ordered]@{ id = $_.Cid; champion = (Get-ChampName $_.Cid) } }) }
+}
+
 function Get-BanStatus($S) {
     # 'yok' (ban aşaması yok), 'bekliyor' (senin banın henüz atılmadı), 'bitti'
     $mine = @(foreach ($grp in $S.actions) { foreach ($a in $grp) { if ($a.type -eq 'ban' -and $a.actorCellId -eq $S.localPlayerCellId) { $a } } })
@@ -352,7 +378,7 @@ function Show-ChampSelect([hashtable]$Cred, [hashtable]$Info, [object[]]$Recs) {
     }
 }
 
-function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [object[]]$BanRecs = @(), [string]$BanStatus = '') {
+function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [object[]]$BanRecs = @(), [string]$BanStatus = '', $Hover = $null) {
     $toNames = { param($h) $o = [ordered]@{}; foreach ($k in $h.Keys) { $o[(Get-ChampName $k)] = $h[$k] }; $o }
     $toIds = { param($h) $o = [ordered]@{}; foreach ($k in $h.Keys) { $o["$k"] = $h[$k] }; $o }   # JSON anahtarı metin olmalı
     $state = [ordered]@{
@@ -367,6 +393,7 @@ function Save-State([hashtable]$Info, [object[]]$Recs, [string]$RuneText, [objec
                         me = [Math]::Round($_.Me, 2); mastery = $_.Mastery; recentGames = $_.PG; recentWins = $_.PW; notes = $_.Notes; compNote = $_.CompNote } })
         runes = $RuneText
         banStatus = $BanStatus
+        hover = $Hover
         banRecommendations = @($BanRecs | Select-Object -First 5 | ForEach-Object { [ordered]@{ id = $_.Cid; champion = $_.Name; lane = $_.Lane; value = [Math]::Round($_.Value, 3); why = $_.Why } })
     }
     try { $state | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $DataDir 'son-secim.json') -Encoding UTF8 } catch { }
@@ -591,7 +618,8 @@ while ($true) {
                 $banStatus = Get-BanStatus $s
                 # Ban aşaması bitene kadar takım arkadaşlarının seçme/ban niyetleri de değişiklik sayılır (ban önerisi onlara göre)
                 $intents = if ($banStatus -eq 'bekliyor') { @($s.myTeam | ForEach-Object { [int]$_.championPickIntent }) + @(foreach ($grp in $s.actions) { foreach ($a in $grp) { if ($a.type -eq 'ban' -and $a.isAllyAction) { "$($a.championId)$($a.completed)" } } }) } else { @() }
-                $sig = $core + '#' + $banStatus + '#' + ($intents -join ',')
+                $myIntent = @($s.myTeam | Where-Object { $_.cellId -eq $s.localPlayerCellId } | ForEach-Object { [int]$_.championPickIntent })
+                $sig = $core + '#' + $banStatus + '#' + ($intents -join ',') + '#' + ($myIntent -join ',')
                 if ($sig -ne $csSig) {
                     $coreChanged = $core -ne $csCore
                     $csSig = $sig; $csCore = $core
@@ -647,7 +675,8 @@ while ($true) {
                             }
                         } catch { Write-Log "ARAM rün/eşya kurulamadı: $($_.Exception.Message)" 'Red' }
                     }
-                    Save-State $info $recs $runeText $banRecs $banStatus
+                    $hover = $null; try { $hover = Get-HoverInfo $info $s } catch { Write-Log "Gösterilen şampiyon bilgisi hesaplanamadı: $($_.Exception.Message)" 'DarkYellow' }
+                    Save-State $info $recs $runeText $banRecs $banStatus $hover
                     if ($Meta -and $info.MyLane -eq 'jungle' -and $info.MyPick -gt 0) {
                         try {
                             $route = Get-JungleRoute $info

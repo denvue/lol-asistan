@@ -52,7 +52,7 @@ $LaneTr = @{ top = 'Üst'; jungle = 'Orman'; middle = 'Orta'; bottom = 'Nişanc�
 # --- Ayarlar ------------------------------------------------------------------------------------------
 $AyarFile = Join-Path $DataDir 'ayarlar.json'
 $AyarDef = [ordered]@{ autoAccept = $true; autoRunes = $true; itemSets = $true; selectCard = $true; beep = $true; autoLive = $true
-                       scout = $true; minimapRoute = $true; itemStrip = $true; tabGold = $true; skillHint = $true
+                       scout = $true; minimapRoute = $true; itemStrip = $true; tips = $true; tabGold = $true; skillHint = $true
                        startWithWindows = $false; toTray = $true; uiSounds = $true; uiAnim = $true; autoUpdate = $true }
 $Ayar = [ordered]@{}; foreach ($k in $AyarDef.Keys) { $Ayar[$k] = $AyarDef[$k] }
 $saved = Read-J $AyarFile

@@ -13,6 +13,9 @@ param(
     [string]$ScoutSnapshot, # test: oyuncu analizi penceresini bu PNG'ye kaydet ve çık
     [string]$MapDone = '',  # test: MapSnapshot'ta kesilmiş adımlar, ör. "0,4" (0'dan sayılır)
     [int]$MapStage = 1,    # test: MapSnapshot'ta kaçıncı tur
+    [string]$LiveDir = '',  # test: oyunun canlı verisi yerine bu klasördeki json dosyaları okunur
+    [switch]$AdviceTest,   # test: eşya/altın hesabını bir kez çalıştırıp yazdır ve çık
+    [string]$TipSnapshot,  # test: ipucu penceresini bu PNG'ye kaydet ve çık
     [int]$ParentPid = 0    # başlatıcı: bu süreç kapanınca panel de kapanır
 )
 
@@ -140,6 +143,12 @@ function Get-MinimapGeom([int]$GameH) {
         <TextBlock x:Name="Header" Text="ASCENDO" Foreground="#C8AA6E" FontWeight="Bold" FontSize="12"/>
       </DockPanel>
       <TextBlock x:Name="Note" Foreground="#F0E6D2" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,0,0"/>
+      <StackPanel x:Name="BanBox" Margin="0,6,0,0" Visibility="Collapsed">
+        <TextBlock x:Name="BanHead" Foreground="#E84057" FontSize="11" FontWeight="Bold" Text="BAN: tıkla, banlasın"/>
+        <WrapPanel x:Name="BanList" Margin="0,3,0,0"/>
+        <TextBlock x:Name="BanMsg" Foreground="#A09B8C" FontSize="11" TextWrapping="Wrap"/>
+      </StackPanel>
+      <TextBlock x:Name="Hover" Foreground="#F0E6D2" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
       <TextBlock x:Name="Recs" Foreground="#A09B8C" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
       <TextBlock x:Name="Rune" Foreground="#0AC8B9" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
       <TextBlock x:Name="Items" Foreground="#F0E6D2" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -152,7 +161,7 @@ function Get-MinimapGeom([int]$GameH) {
 '@
 $win = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'Card', 'CloseBtn', 'Header', 'Note', 'Recs', 'Rune', 'Items', 'ItemWhy', 'Route', 'Warn') { $ui[$n] = $win.FindName($n) }
+foreach ($n in 'Card', 'CloseBtn', 'Header', 'Note', 'BanBox', 'BanHead', 'BanList', 'BanMsg', 'Hover', 'Recs', 'Rune', 'Items', 'ItemWhy', 'Route', 'Warn') { $ui[$n] = $win.FindName($n) }
 
 # --- Mini harita rotası (oyun içi) -----------------------------------------------------------------
 $HeadH = 140
@@ -454,7 +463,8 @@ $st = @{
     GameHwnd = [IntPtr]::Zero; GameHwndTry = [datetime]::MinValue
     SelTime = [datetime]::MinValue; Off = $null
     LiveSide = ''; MapKey = ''; LiveTry = [datetime]::MinValue; GameTime = -1.0
-    ItemTry = [datetime]::MinValue; ItemAdv = $null
+    ItemTry = [datetime]::MinValue; ItemAdv = $null; AdvErr = ''; GameMode = ''; BanMsgKeep = $false
+    Tips = (New-Object Collections.Queue); TipUntil = [datetime]::MinValue; TipNext = 0; TipCan = $false; TipFed = @()
     GameStart = [datetime]::MaxValue; ScoutHidden = $false; ScoutStamp = [datetime]::MinValue; NoteStamp = [datetime]::MinValue; TabSince = $null; TabShot = $false; TabKey = ''; SkTry = [datetime]::MinValue; SkIdTry = [datetime]::MinValue; MyCid = 0; SkillOrder = ''; SkLast = ''; RouteStage = 1; StageDone = $false; P2Start = 0.0; LastProg = 0.0; DoneIdx = (New-Object 'System.Collections.Generic.List[int]'); JPrev = $null; JPend = $false; JLast = [datetime]::MinValue; JBase = $null; JGold = 0.0; JCs = 0; JBuff = ''; JBuffAt = [datetime]::MinValue; JBuffWhy = ''; BuffLast = @{}; JLastKey = ''; JSide = ''; CampAt = @{}; CsTry = [datetime]::MinValue; MeName = ''; ParentTry = [datetime]::MinValue; CfgTry = Get-Date
 }
 if (Test-Path $posFile) { try { $st.Off = Read-JsonFile $posFile } catch { } }
@@ -480,6 +490,7 @@ function Get-ProcHwnd([string]$Name, [string]$Key) {
     $st[$Key]
 }
 function Invoke-Live([string]$Path) {
+    if ($LiveDir) { foreach ($x in ([IO.File]::ReadAllText((Join-Path $LiveDir ((Split-Path $Path -Leaf) + '.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json)) { $x }; return }
     $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8
     # PS 5.1: ConvertFrom-Json diziyi tek nesne olarak verir; foreach ile elemanlarına aç
     try { foreach ($x in ($wc.DownloadString("https://127.0.0.1:2999$Path") | ConvertFrom-Json)) { $x } } finally { $wc.Dispose() }
@@ -491,13 +502,42 @@ function Get-FreshRoute {
     try { Read-JsonFile $routeFile } catch { $null }
 }
 
+# Ban önerisi: tıklanınca (sadece o zaman) istemcide banlar
+function New-BanChip([int]$Cid, [string]$Name, [string]$Why) {
+    $b = New-Object Windows.Controls.Border
+    $b.Background = New-Brush '#2A1418'; $b.BorderBrush = New-Brush '#E84057'; $b.BorderThickness = New-Object Windows.Thickness 1
+    $b.CornerRadius = New-Object Windows.CornerRadius 4; $b.Padding = New-Object Windows.Thickness 8, 2, 8, 3; $b.Margin = New-Object Windows.Thickness 0, 0, 6, 4
+    $b.Cursor = [Windows.Input.Cursors]::Hand; $b.Tag = "$Cid|$Name"; $b.ToolTip = $Why
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = $Name; $t.Foreground = New-Brush '#F0E6D2'; $t.FontSize = 12; $t.FontWeight = [Windows.FontWeights]::SemiBold
+    $b.Child = $t
+    $b.Add_MouseLeftButtonDown({
+        param($sender, $e)
+        $e.Handled = $true   # kart sürüklenmesin
+        $p = ([string]$sender.Tag).Split('|')
+        $msg = ''
+        try {
+            if (-not $st.Cred) { $msg = 'İstemciye bağlı değil.' }
+            else {
+                switch (Invoke-BanChampion $st.Cred ([int]$p[0])) {
+                    'banlandi'    { $msg = "$($p[1]) banlandı ✓" }
+                    'isaretlendi' { $msg = "$($p[1]) işaretlendi. Ban sıran gelince bir kez daha tıkla." }
+                    default       { $msg = 'Atılacak banın yok.' }
+                }
+            }
+        } catch { $msg = "Banlanamadı: $($_.Exception.Message)" }
+        $ui.BanMsg.Text = $msg; $st.BanMsgKeep = $true
+        Write-OvlLog "Ban tıklaması: $msg"
+    })
+    $b
+}
+
 function Update-Card {
     $fresh = { param($t) $Demo -or $t -ge $st.CsStart }
     if (Test-Path $selFile) {
         $t = (Get-Item $selFile).LastWriteTime
         if ($t -ne $st.SelTime) {
             $st.SelTime = $t
-            $ui.Recs.Text = ''; $ui.Rune.Text = ''; $ui.Header.Text = 'ASCENDO'
+            $ui.Recs.Text = ''; $ui.Rune.Text = ''; $ui.Header.Text = 'ASCENDO'; $ui.Hover.Text = ''; $ui.BanBox.Visibility = 'Collapsed'
             if (& $fresh $t) {
                 try {
                     $s = Read-JsonFile $selFile
@@ -507,10 +547,14 @@ function Update-Card {
                     $recs = @($s.recommendations | Select-Object -First 3 | ForEach-Object { $i++; '{0}. {1} {2}' -f $i, $_.champion, ([double]$_.score).ToString('0.0', $tr) })
                     $ui.Recs.Text = if ($recs.Count) { 'Asistan: ' + ($recs -join '  ·  ') } else { '' }
                     # Ban sırası gelmeden (seçim ekranı açılır açılmaz) ban önerisi
-                    $bans = @($s.banRecommendations | Select-Object -First 3 | ForEach-Object { $_.champion })
-                    if ($s.banStatus -eq 'bekliyor' -and $bans.Count) {
-                        $ui.Recs.Text = ('BAN: ' + ($bans -join '  ·  ') + "  ($(@($s.banRecommendations)[0].why))") + $(if ($ui.Recs.Text) { "`n" + $ui.Recs.Text } else { '' })
-                    }
+                    if ($s.banStatus -eq 'bekliyor' -and @($s.banRecommendations).Count) {
+                        $ui.BanList.Children.Clear()
+                        foreach ($x in @($s.banRecommendations | Select-Object -First 4)) { [void]$ui.BanList.Children.Add((New-BanChip ([int]$x.id) ([string]$x.champion) ([string]$x.why))) }
+                        if ($s.hover) { foreach ($x in @($s.hover.counters | Select-Object -First 2)) { if (@($s.banRecommendations | Select-Object -First 4 | ForEach-Object { [int]$_.id }) -notcontains [int]$x.id) { [void]$ui.BanList.Children.Add((New-BanChip ([int]$x.id) ([string]$x.champion) "$($s.hover.champion) buna karşı zorlanıyor")) } } }
+                        if (-not $st.BanMsgKeep) { $ui.BanMsg.Text = [string]@($s.banRecommendations)[0].why }
+                        $ui.BanBox.Visibility = 'Visible'
+                    } else { $st.BanMsgKeep = $false }
+                    if ($s.hover -and -not $s.locked) { $ui.Hover.Text = (@($s.hover.lines) -join "`n") }
                     if ($s.locked -and $s.runes) { $ui.Rune.Text = "Rün kuruldu ✓  " + ([string]$s.runes).Split(':')[0] }
                 } catch { Write-OvlLog "son-secim okunamadı: $($_.Exception.Message)" }
             }
@@ -536,14 +580,14 @@ function Update-Card {
             $ui.ItemWhy.Text = $why -join "`n"
         } catch { }
     }
-    foreach ($n in 'Recs', 'Rune', 'Items', 'ItemWhy', 'Route', 'Warn') { $ui[$n].Visibility = if ($ui[$n].Text) { 'Visible' } else { 'Collapsed' } }
+    foreach ($n in 'Hover', 'Recs', 'Rune', 'Items', 'ItemWhy', 'Route', 'Warn') { $ui[$n].Visibility = if ($ui[$n].Text) { 'Visible' } else { 'Collapsed' } }
     $noteText = ''
     if (Test-Path $noteFile) {
         $t = (Get-Item $noteFile).LastWriteTime
         if (& $fresh $t) { $noteText = ([IO.File]::ReadAllText($noteFile, [Text.Encoding]::UTF8)).Trim() }
     }
-    if (-not $noteText) { $noteText = 'Hazırlanıyor…' }
     if ($ui.Note.Text -ne $noteText) { $ui.Note.Text = $noteText }
+    $ui.Note.Visibility = if ($noteText) { 'Visible' } else { 'Collapsed' }
 }
 
 function Set-CardPosition([IntPtr]$h) {
@@ -570,21 +614,44 @@ function Get-LiveCid($Player) {
     if ($AliasId.ContainsKey($a)) { $AliasId[$a] } else { 0 }
 }
 
+function Write-AdvErr([string]$m) { if ($m -ne $st.AdvErr) { $st.AdvErr = $m; Write-OvlLog "Eşya/altın hesabı: $m" } }
+function Add-Tip([string]$t) { if ($t -and (Get-Ayar 'tips')) { $st.Tips.Enqueue($t) } }
 function Get-ItemAdvice {
-    # 5 saniyede bir: rakiplerin kim olduğu, kimin beslendiği ve senin eşyalarına göre sıradaki eşya
-    if (-not $ItemsOk -or -not $st.Cred) { return $null }
+    # 5 saniyede bir: altın farkı (her modda), rakiplerin kim olduğu, kimin beslendiği ve senin eşyalarına göre sıradaki eşya
+    if (-not $st.Cred -and -not $LiveDir) { return $null }
     if (((Get-Date) - $st.ItemTry).TotalSeconds -lt 5) { return $st.ItemAdv }
     $st.ItemTry = Get-Date
     try {
         $meName = [string](Invoke-Live '/liveclientdata/activeplayername')
         $pl = @(Invoke-Live '/liveclientdata/playerlist')
         $me = $pl | Where-Object { $_.riotId -eq $meName -or $_.summonerName -eq $meName } | Select-Object -First 1
-        if (-not $me) { return $null }
+        if (-not $me) { Write-AdvErr 'oyuncu listesinde kendini bulamadı (izleyici modu olabilir)'; return $null }
         if (-not $st.LiveSide) { $st.LiveSide = [string]$me.team }
+        $adv = @{ L1 = ''; L2 = ''; Gold = @(); Team = 0; HasGold = $false }
+        # 1) Altın farkı (eşya değeri; Tab ekranındaki eşyalardan): koridor koridor ve takım. Eşya planından bağımsız.
+        if ($ItemsDb) {
+            $val = { param($p) $s = 0; foreach ($it in @($p.items)) { $s += (Get-ItemGold ([int]$it.itemID)) * [Math]::Max(1, [int]$it.count) }; $s }
+            $lbl = @{ TOP = 'Üst'; JUNGLE = 'Orm'; MIDDLE = 'Orta'; BOTTOM = 'Alt'; UTILITY = 'Dst' }
+            $gd = @(); $tm = 0; $te = 0
+            foreach ($x in $pl) { if ($x.team -eq $me.team) { $tm += (& $val $x) } else { $te += (& $val $x) } }
+            foreach ($pos in 'TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY') {
+                $a = $pl | Where-Object { $_.team -eq $me.team -and $_.position -eq $pos } | Select-Object -First 1
+                $b = $pl | Where-Object { $_.team -ne $me.team -and $_.position -eq $pos } | Select-Object -First 1
+                if ($a -and $b) { $gd += , @($(if ($a.riotId -eq $me.riotId) { 'Sen' } else { $lbl[$pos] }), ((& $val $a) - (& $val $b)), [string]$a.championName, [string]$b.championName) }
+            }
+            $adv.Gold = $gd; $adv.Team = ($tm - $te); $adv.HasGold = $true
+        }
+        $st.ItemAdv = $adv
+        # 2) Sıradaki eşya
         $cid = Get-LiveCid $me
+        if (-not $cid) { Write-AdvErr "şampiyon tanınmadı ($($me.championName))"; return $adv }
         $lane = $LivePos[[string]$me.position]
+        if ($st.GameMode -eq 'ARAM' -or $st.GameMode -eq 'KIWI') {
+            $lane = 'aram'
+            try { [void](Get-AramBuild $cid (([string]$me.rawChampionName) -replace '^game_character_displayname_', '').ToLower().Replace('monkeyking', 'wukong') $DataDir) } catch { }
+        }
         if (-not $lane -and (Test-Path $planFile)) { try { $lane = [string](Read-JsonFile $planFile).lane } catch { } }
-        if (-not $cid -or -not $lane) { return $null }
+        if (-not $lane) { $lane = 'top' }   # koridor bilinmiyorsa şampiyonun bulunan ilk build'i kullanılır
         $owned = @($me.items | ForEach-Object { [int]$_.itemID })
         $fed = @()
         $enemies = @($pl | Where-Object { $_.team -ne $me.team } | ForEach-Object {
@@ -593,16 +660,16 @@ function Get-ItemAdvice {
             if ($w -ge 1.6) { $fed += "$($_.championName) $k/$d" }
             @{ Cid = (Get-LiveCid $_); W = $w } })
         $plan = Get-ItemPlan $st.Cred $cid $lane $enemies $owned
-        if (-not $plan) { return $null }
+        if (-not $plan) { Write-AdvErr "$($me.championName) için build verisi yok"; return $adv }
         $todo = @($plan.items | Where-Object { $owned -notcontains [int]$_.id })
         $hasBoots = @($owned | Where-Object { ((Get-ItemFlags $_) -contains 'boots') -and (Get-ItemGold $_) -gt 400 }).Count -gt 0
         $gold = 0.0; try { $gold = [double](Invoke-Live '/liveclientdata/activeplayer').currentGold } catch { }
-        $l1 = ''; $l2 = @()
+        $l1 = ''; $l2 = @(); $nextId = 0; $can = $false
         if ($todo.Count) {
-            $n = $todo[0]
+            $n = $todo[0]; $nextId = [int]$n.id
             # Mağazada tam olarak ne alınacak: elindeki parçalar + altınına göre alt eşyalar
             $bl = Get-BuyList ([int]$n.id) $owned $gold
-            if ($bl.canFinish) { $l1 = "ŞİMDİ AL: $($n.name) ✓  ($($bl.remaining) altın)" }
+            if ($bl.canFinish) { $can = $true; $l1 = "ŞİMDİ AL: $($n.name) ✓  ($($bl.remaining) altın)" }
             elseif (@($bl.buys).Count) {
                 $spent = (@($bl.buys) | ForEach-Object { $_.cost } | Measure-Object -Sum).Sum
                 $l1 = 'ŞİMDİ AL: ' + ((@($bl.buys) | ForEach-Object { "$(Get-ItemName $_.id) ($($_.cost))" }) -join ' + ') +
@@ -613,19 +680,52 @@ function Get-ItemAdvice {
         } else { $l1 = 'Build tamam. Duruma göre: Koruyucu Melek / Cıva Yatağan / Zhonya' }
         if (-not $hasBoots -and $plan.bootsName) { $l2 += "Bot: $($plan.bootsName)" + $(if ($plan.bootsWhy) { " ($($plan.bootsWhy))" } else { '' }) }
         if ($fed.Count) { $l2 += "Beslenen: $($fed -join ', ')" }
-        # Altın farkı (eşya değeri; Tab ekranındaki eşyalardan): koridor koridor ve takım
-        $val = { param($p) $s = 0; foreach ($it in @($p.items)) { $s += (Get-ItemGold ([int]$it.itemID)) * [Math]::Max(1, [int]$it.count) }; $s }
-        $lbl = @{ TOP = 'Üst'; JUNGLE = 'Orm'; MIDDLE = 'Orta'; BOTTOM = 'Alt'; UTILITY = 'Dst' }
-        $gd = @(); $tm = 0; $te = 0
-        foreach ($x in $pl) { if ($x.team -eq $me.team) { $tm += (& $val $x) } else { $te += (& $val $x) } }
-        foreach ($pos in 'TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY') {
-            $a = $pl | Where-Object { $_.team -eq $me.team -and $_.position -eq $pos } | Select-Object -First 1
-            $b = $pl | Where-Object { $_.team -ne $me.team -and $_.position -eq $pos } | Select-Object -First 1
-            if ($a -and $b) { $gd += , @($(if ($a.riotId -eq $me.riotId) { 'Sen' } else { $lbl[$pos] }), ((& $val $a) - (& $val $b)), [string]$a.championName, [string]$b.championName) }
+        $adv.L1 = $l1; $adv.L2 = ($l2 -join ' · ')
+        # 3) Kısa ipuçları: sadece bir şey değiştiğinde, haritanın üstünde birkaç saniye
+        if ($nextId -and $st.TipNext -and $nextId -ne $st.TipNext -and ($owned -notcontains $st.TipNext)) {
+            Add-Tip ("Plan değişti: sıradaki $($todo[0].name)" + $(if ($todo[0].why) { " ($($todo[0].why))" } else { '' }))
         }
-        $st.ItemAdv = @{ L1 = $l1; L2 = ($l2 -join ' · '); Gold = $gd; Team = ($tm - $te) }
-    } catch { }
+        if ($can -and -not $st.TipCan) { Add-Tip "Altının yetiyor: $($todo[0].name). Üsse dönünce al." }
+        foreach ($f in $fed) { $nm = ($f -split ' \d+/\d+$')[0]; if ($st.TipFed -notcontains $nm) { $st.TipFed += $nm; Add-Tip "$nm beslendi ($(($f -split " ")[-1])). Tek başına karşısına çıkma." } }
+        $st.TipNext = $nextId; $st.TipCan = $can
+        $st.AdvErr = ''
+    } catch { Write-AdvErr $_.Exception.Message }
     $st.ItemAdv
+}
+
+# --- Kısa ipucu: mini haritanın üstünde birkaç saniye görünüp kaybolur, tıklamayı tutmaz ----------
+[xml]$tipXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LoL Ipucu" WindowStyle="None" AllowsTransparency="True" Background="Transparent" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" FontFamily="Segoe UI">
+  <Border x:Name="TipRoot" Background="#F00A1014" BorderBrush="#0AC8B9" BorderThickness="1" CornerRadius="5" Padding="10,6">
+    <TextBlock x:Name="TipText" Foreground="#F0E6D2" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="300"/>
+  </Border>
+</Window>
+'@
+$tipWin = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $tipXaml))
+$tipText = $tipWin.FindName('TipText')
+$tipWin.Add_SourceInitialized({
+    $h = (New-Object Windows.Interop.WindowInteropHelper $tipWin).Handle
+    [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80 -bor 0x20 -bor 0x80000))
+})
+$TipSec = 6
+function Update-Tip($R, $Geo) {
+    # $R: oyun penceresi; $Geo: mini harita. $null gelirse ipucu gizlenir.
+    if (-not $R) { if ($tipWin.IsVisible) { $tipWin.Hide() }; return }
+    if ($tipWin.IsVisible -and (Get-Date) -ge $st.TipUntil) { $tipWin.Hide() }
+    if (-not $tipWin.IsVisible -and $st.Tips.Count) {
+        $tipText.Text = [string]$st.Tips.Dequeue()
+        $st.TipUntil = (Get-Date).AddSeconds($TipSec)
+        $tipWin.Show(); $tipWin.UpdateLayout()
+        Write-OvlLog "İpucu: $($tipText.Text)"
+    }
+    if ($tipWin.IsVisible) {
+        $top = if ($mapWin.IsVisible) { $mapWin.Top + $HeadH - $mui.Root.Children[0].ActualHeight - 4 } else { $R.B - $Geo.Bottom - $Geo.Size }
+        $tipWin.Left = $R.R - $Geo.Right - $tipWin.ActualWidth
+        $tipWin.Top = $top - $tipWin.ActualHeight - 6
+    }
 }
 
 function Format-Gold([double]$d) {
@@ -634,7 +734,7 @@ function Format-Gold([double]$d) {
 }
 function Set-GoldLine($Adv) {
     $tb = $mui.MapGold; $tb.Inlines.Clear()
-    if (-not $Adv -or -not @($Adv.Gold).Count) { $tb.Visibility = 'Collapsed'; return }
+    if (-not $Adv -or -not $Adv.HasGold) { $tb.Visibility = 'Collapsed'; return }
     $tb.Visibility = 'Visible'
     $add = { param($t, $c) $r = New-Object Windows.Documents.Run $t; $r.Foreground = New-Brush $c; $tb.Inlines.Add($r) }
     & $add 'Altın farkı: ' '#A09B8C'
@@ -932,10 +1032,10 @@ function Update-Game {
     if ($g -eq [IntPtr]::Zero) { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() }; if ($skWin.IsVisible) { $skWin.Hide() }; return }
     if (((Get-Date) - $st.LiveTry).TotalMilliseconds -ge 900) {
         $st.LiveTry = Get-Date
-        try { $st.GameTime = [double](Invoke-Live '/liveclientdata/gamestats').gameTime } catch { $st.GameTime = -1 }
+        try { $gs = Invoke-Live '/liveclientdata/gamestats'; $st.GameTime = [double]$gs.gameTime; $st.GameMode = [string]$gs.gameMode } catch { $st.GameTime = -1 }
     }
     if (Get-Ayar 'scout') { Update-Scout $g } elseif ($scWin.IsVisible) { $scWin.Hide() }
-    if ($st.GameTime -lt 0 -or [OvlW32]::GetForegroundWindow() -ne $g -or [OvlW32]::IsIconic($g)) { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($skWin.IsVisible) { $skWin.Hide() }; return }
+    if ($st.GameTime -lt 0 -or [OvlW32]::GetForegroundWindow() -ne $g -or [OvlW32]::IsIconic($g)) { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($skWin.IsVisible) { $skWin.Hide() }; Update-Tip $null $null; return }
     $r = New-Object OvlW32+RECT
     if (-not [OvlW32]::GetWindowRect($g, [ref]$r)) { return }
     if (Get-Ayar 'skillHint') { Update-SkillHint $r } elseif ($skWin.IsVisible) { $skWin.Hide() }
@@ -952,7 +1052,7 @@ function Update-Game {
     } else {
         # Sonra: başlıkta eşya şeridi + altın farkı; 2. tur ve sonrası haritada yarı saydam
         $adv = Get-ItemAdvice
-        if (-not $adv -or -not (Get-Ayar 'itemStrip')) { if ($mapWin.IsVisible) { $mapWin.Hide() }; return }
+        if (-not $adv -or -not $adv.L1 -or -not (Get-Ayar 'itemStrip')) { if ($mapWin.IsVisible) { $mapWin.Hide() }; Update-Tip $r $geo; return }
         $side = if ($st.LiveSide) { $st.LiveSide } elseif ($route) { [string]$route.side } else { '' }
         $want = if ($route -and $st.RouteStage -ge 2) { "items|tur|$side|$($route.time)|$($geo.Size)|$($st.RouteStage)|$($st.DoneIdx -join '.')" } else { 'items' }
         if ($st.MapKey -ne $want) {
@@ -967,6 +1067,7 @@ function Update-Game {
     $mapWin.Left = $r.R - $geo.Right - $geo.Size
     $mapWin.Top = $r.B - $geo.Bottom - $geo.Size - $HeadH
     if (-not $mapWin.IsVisible) { $mapWin.Show() }
+    Update-Tip $r $geo
 }
 
 $ui.CloseBtn.Add_MouseLeftButtonUp({ param($sender, $e) $st.Hidden = $true; $win.Hide(); $e.Handled = $true })
@@ -1019,7 +1120,7 @@ $timer.Add_Tick({
             }
         } elseif ($win.IsVisible) { $win.Hide() }
         # Oyun içi harita rotası
-        if ($phase -eq 'InProgress') { Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() } }
+        if ($phase -eq 'InProgress') { Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() }; if ($tipWin.IsVisible) { $tipWin.Hide() } }
     } catch { Write-OvlLog "Panel hatası: $($_.Exception.Message)" }
 })
 
@@ -1031,7 +1132,7 @@ $tabTimer.Add_Tick({
         $g = $st.GameHwnd
         $down = ([OvlW32]::GetAsyncKeyState(0x09) -band 0x8000) -ne 0
         $ok = $down -and (Get-Ayar 'tabGold') -and $st.Phase -eq 'InProgress' -and $g -ne [IntPtr]::Zero -and [OvlW32]::GetForegroundWindow() -eq $g -and
-              $st.ItemAdv -and @($st.ItemAdv.Gold).Count
+              $st.ItemAdv -and $st.ItemAdv.HasGold
         if ($ok) {
             if (-not $st.TabSince) { $st.TabSince = Get-Date }
             Show-TabGold $st.ItemAdv $g
@@ -1040,6 +1141,38 @@ $tabTimer.Add_Tick({
     } catch { }
 })
 
+if ($Snapshot -and $Demo -and -not (Get-Process LeagueClientUx -ErrorAction SilentlyContinue)) {
+    # test: istemci kapalıyken seçim kartını ekrana koymadan çiz
+    Update-Card
+    $root = $win.Content
+    $root.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+    $root.Arrange((New-Object Windows.Rect 0, 0, $root.DesiredSize.Width, $root.DesiredSize.Height)); $root.UpdateLayout()
+    $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int][Math]::Ceiling($root.DesiredSize.Width)), ([int][Math]::Ceiling($root.DesiredSize.Height)), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $bmp.Render($root)
+    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+    $fs = [IO.File]::Create($Snapshot); $enc.Save($fs); $fs.Close()
+    return
+}
+if ($AdviceTest) {
+    $af = Join-Path $LiveDir 'alias.json'; if (Test-Path $af) { $o = Read-JsonFile $af; foreach ($q in $o.PSObject.Properties) { $AliasId[$q.Name] = [int]$q.Value } }
+    $st.Cred = @{}; $st.GameMode = [string](Invoke-Live '/liveclientdata/gamestats').gameMode
+    $a = Get-ItemAdvice
+    "MOD: $($st.GameMode)"; "L1: $($a.L1)"; "L2: $($a.L2)"; "TAKIM: $($a.Team)  ALTIN VAR: $($a.HasGold)"
+    foreach ($g in @($a.Gold)) { "  $($g[0]): $($g[1])  ($($g[2]) / $($g[3]))" }
+    "IPUCU: " + (@($st.Tips) -join ' | ')
+    return
+}
+if ($TipSnapshot) {
+    $tipText.Text = 'Altının yetiyor: Luden''in Feryadı. Üsse dönünce al.'
+    $root = $tipWin.Content
+    $root.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+    $root.Arrange((New-Object Windows.Rect 0, 0, $root.DesiredSize.Width, $root.DesiredSize.Height)); $root.UpdateLayout()
+    $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int][Math]::Ceiling($root.DesiredSize.Width)), ([int][Math]::Ceiling($root.DesiredSize.Height)), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $bmp.Render($root)
+    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+    $fs = [IO.File]::Create($TipSnapshot); $enc.Save($fs); $fs.Close()
+    return
+}
 $app = New-Object Windows.Application
 $app.ShutdownMode = 'OnExplicitShutdown'
 $timer.Start(); $tabTimer.Start()
