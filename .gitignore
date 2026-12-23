@@ -5,6 +5,8 @@ program/data/*
 !program/data/builds.json
 !program/data/items.json
 !program/data/meta.json
+!program/data/takviye.json
+!program/data/tft-kompler.json
 program/LoL Asistan.exe
 
 # Sistem / editor

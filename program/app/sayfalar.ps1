@@ -6,7 +6,7 @@ $TierTr = @{ IRON = 'Demir'; BRONZE = 'Bronz'; SILVER = 'Gümüş'; GOLD = 'Alt�
              MASTER = 'Usta'; GRANDMASTER = 'Büyükusta'; CHALLENGER = 'Şampiyon' }
 $TierRankColor = @{ IRON = '#8C7F7A'; BRONZE = '#B5806A'; SILVER = '#A9B4C0'; GOLD = '#E0B354'; PLATINUM = '#45C2B1'; EMERALD = '#2FC17B'
                     DIAMOND = '#7F9CF5'; MASTER = '#C06BEB'; GRANDMASTER = '#EF5B53'; CHALLENGER = '#F6D27A' }
-$QueueTr = @{ 420 = 'Dereceli'; 440 = 'Esnek'; 400 = 'Normal'; 430 = 'Normal'; 480 = 'Hızlı Oyun'; 490 = 'Hızlı Oyun'; 450 = 'ARAM'; 2400 = 'ARAM: Kaos'; 1300 = 'Nexus Yarışı'
+$QueueTr = @{ 420 = 'Dereceli'; 440 = 'Esnek'; 400 = 'Normal'; 430 = 'Normal'; 480 = 'Hızlı Oyun'; 490 = 'Hızlı Oyun'; 450 = 'ARAM'; 2400 = 'ARAM: Şamata'; 1300 = 'Nexus Yarışı'
               1700 = 'Arena'; 1710 = 'Arena'; 900 = 'URF'; 1900 = 'URF'; 830 = 'Yapay Zekâ'; 840 = 'Yapay Zekâ'; 850 = 'Yapay Zekâ'; 0 = 'Özel' }
 $ShardInfo = @{ 5008 = @('Uyarlanabilir Güç', 'statmodsadaptiveforceicon'); 5005 = @('Saldırı Hızı', 'statmodsattackspeedicon'); 5007 = @('Yetenek Hızı', 'statmodscdrscalingicon')
                 5010 = @('Hareket Hızı', 'statmodsmovementspeedicon'); 5001 = @('Artan Can', 'statmodshealthscalingicon'); 5011 = @('Can', 'statmodshealthplusicon')
@@ -604,7 +604,8 @@ function Render-LiveSelect {
     $sel = Read-J (Join-Path $DataDir 'son-secim.json')
     $fresh = $sel -and ($CanliOrnek -or ((Get-Date) - [datetime]$sel['time']).TotalMinutes -lt 15)
     $lane = if ($fresh) { [string]$sel['myLane'] } else { '' }
-    $sub = if ($lane) { "Rolün: $($LaneTr[$lane]) · Yama $($sel['patch'])" } else { 'Rol bekleniyor' }
+    $qid = if ($fresh) { [int]$sel['queueId'] } else { 0 }; $mode = Get-QueueMode $qid
+    $sub = if ($lane) { "Rolün: $($LaneTr[$lane]) · Yama $($sel['patch'])" } elseif ($mode -ne 'sr') { "$($QueueTr[$qid]) · Yama $($sel['patch'])" } else { 'Rol bekleniyor' }
     $tg = New-Grid @('*', 'Auto')
     [void](Add-Cell $tg (New-PageTitle 'Şampiyon Seçimi' $sub) 0)
     if ($fresh -and $sel['myPickId'] -and $sel['locked']) { $ch = New-Chip "Kilitlendi: $(Get-CName ([int]$sel['myPickId']))" '#14211E' $C.Win '0' 12.5; [void](Add-Cell $tg $ch 1) }
@@ -614,6 +615,12 @@ function Render-LiveSelect {
     $cols = New-Grid @('3*', '2*')
     $left = New-Stack 'Vertical' '0,0,16,0'; $right = New-Stack 'Vertical'
     [void](Add-Cell $cols $left 0); [void](Add-Cell $cols $right 1)
+
+    # Seçtiğin şampiyon: kademe, kazanma, counter'lar (seçer seçmez, kilitlemeden de)
+    $pickCid = [int]$sel['myPickId']
+    if ($pickCid -gt 0) { [void](Add-Kid $left (New-Card (New-PickCard $pickCid $lane ([bool]$sel['locked']) $qid $sel))) }
+    if (($mode -in 'mayhem', 'aram') -and $pickCid -gt 0 -and @($sel['bench']).Count) { [void](Add-Kid $left (New-Card (New-BenchCard $pickCid @($sel['bench']) $(if ($mode -eq 'aram') { 'mayhem' } else { $mode })))) }
+    if ($mode -eq 'arena' -and $sel['pickable']) { $arc = New-ArenaRecCard $sel; if ($arc) { [void](Add-Kid $left (New-Card $arc)) } }
 
     # Ban önerileri
     $bans = @($sel['banRecommendations'])
@@ -632,40 +639,21 @@ function Render-LiveSelect {
             [void](Add-Kid $ts $ci)
             $tn = New-T $(if ($cid) { Get-CName $cid } else { [string]$x['champion'] }) 13 $C.Text 'SemiBold' '0,8,0,0'; $tn.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $tn)
             $tw = New-Wrap ([string]$x['why']) 11 $C.Sub '0,4,0,0'; $tw.TextAlignment = 'Center'; [void](Add-Kid $ts $tw)
+            if ($cid -and [string]$sel['banStatus'] -eq 'bekliyor') {
+                $bl = New-T 'Tıkla: banla' 10.5 $C.Muted 'SemiBold' '0,7,0,0'; $bl.HorizontalAlignment = 'Center'; [void](Add-Kid $ts $bl)
+                Set-BanClick $t $cid $bl
+            }
             $t.Child = $ts
-            $t.Cursor = [Windows.Input.Cursors]::Hand; $t.Tag = "$cid|$(if ($cid) { Get-CName $cid } else { [string]$x['champion'] })"; $t.ToolTip = 'Tıkla: istemcide banla'
-            $t.Add_MouseLeftButtonUp({
-                param($sender, $e)
-                $p = ([string]$sender.Tag).Split('|')
-                try {
-                    if (-not $st.Cred) { Show-Toast 'İstemciye bağlı değil.' }
-                    else {
-                        switch (Invoke-BanChampion $st.Cred ([int]$p[0])) {
-                            'banlandi'    { Show-Toast "$($p[1]) banlandı" }
-                            'isaretlendi' { Show-Toast "$($p[1]) işaretlendi. Ban sıran gelince bir kez daha tıkla." 5 }
-                            default       { Show-Toast 'Atılacak banın yok.' }
-                        }
-                    }
-                } catch { Show-Toast "Banlanamadı: $($_.Exception.Message)" 5 }
-            })
             [void](Add-Kid $ug $t)
         }
         [void](Add-Kid $bs $ug)
         [void](Add-Kid $left (New-Card $bs))
     }
-    # Gösterdiğin şampiyon
-    $hv = $sel['hover']
-    if ($hv -and -not $sel['locked'] -and @($hv['lines']).Count) {
-        $hs = New-Stack 'Vertical'
-        [void](Add-Kid $hs (New-Head "Gösterdiğin: $([string]$hv['champion'])" 'Bu rolde kime karşı zorlanır, kime karşı rahat' '0,0,0,10'))
-        foreach ($ln in @($hv['lines'] | Select-Object -Skip 1)) { [void](Add-Kid $hs (New-Wrap ([string]$ln) 13 $C.Text '0,0,0,6')) }
-        [void](Add-Kid $left (New-Card $hs))
-    }
     # Şampiyon önerileri
     $recs = @($sel['recommendations'] | Select-Object -First 5)
     if ($recs.Count -and -not $sel['locked']) {
         $rs = New-Stack 'Vertical'
-        [void](Add-Kid $rs (New-Head 'Sana Önerilenler' 'Rakiplere, takımına ve senin ustalığına göre' '0,0,0,14'))
+        [void](Add-Kid $rs (New-Head 'Sana Önerilenler' 'Rakiplere, takımına ve senin ustalığına göre · tıkla: istemcide seç' '0,0,0,14'))
         $i = 0; $maxS = [Math]::Max(0.1, [double]$recs[0]['score'])
         foreach ($r in $recs) {
             $i++; $cid = [int]$r['id']
@@ -691,13 +679,14 @@ function Render-LiveSelect {
             $w2 = New-T 'tahmini kazanma' 10.5 $C.Muted; $w2.HorizontalAlignment = 'Right'; [void](Add-Kid $wr $w2)
             [void](Add-Cell $g $wr 3)
             $row.Child = $g
+            if ($cid) { Set-PickClick $row $cid }
             [void](Add-Kid $rs $row)
         }
         [void](Add-Kid $left (New-Card $rs))
     }
     # Kilitlendiyse: plan
     $myCid = [int]$sel['myPickId']
-    if ($sel['locked'] -and $myCid) {
+    if ($mode -eq 'sr' -and $sel['locked'] -and $myCid) {
         $plan = Read-J (Join-Path $DataDir 'esya-plan.json')
         $ps = New-Stack 'Vertical'
         [void](Add-Kid $ps (New-Head "$(Get-CName $myCid) Planı" 'Rakiplerine göre ayarlandı · rün ve eşya seti istemciye yazıldı' '0,0,0,16'))
@@ -756,7 +745,7 @@ function Render-LiveSelect {
     # Sağ: takımlar
     foreach ($side in 'allyIds', 'enemyIds') {
         $ts = New-Stack 'Vertical'
-        [void](Add-Kid $ts (New-Head $(if ($side -eq 'allyIds') { 'Takımın' } else { 'Rakipler' }) $(if ($side -eq 'enemyIds') { 'Roller tahmini (dereceli seçimde gizli)' } else { '' }) '0,0,0,12'))
+        [void](Add-Kid $ts (New-Head $(if ($side -eq 'allyIds') { 'Takımın' } else { 'Rakipler' }) $(if ($side -eq 'enemyIds' -and $mode -eq 'sr') { 'Roller tahmini (dereceli seçimde gizli)' } else { '' }) '0,0,0,12'))
         $m = $sel[$side]
         $n = 0
         if ($m) {
@@ -765,7 +754,7 @@ function Render-LiveSelect {
                 $rr = New-Grid @('Auto', '*', 'Auto') '0,0,0,8'
                 [void](Add-Cell $rr (New-ChampIcon $cid 38 '9' '0,0,12,0') 0)
                 [void](Add-Cell $rr (New-T (Get-CName $cid) 13.5 $(if ($cid -eq $myCid) { $C.Accent } else { $C.Text }) 'SemiBold') 1)
-                [void](Add-Cell $rr (New-Chip $LaneTr[[string]$m[$k]] '#222226' $C.Sub '0') 2)
+                if ($mode -eq 'sr') { [void](Add-Cell $rr (New-Chip $LaneTr[[string]$m[$k]] '#222226' $C.Sub '0') 2) }
                 [void](Add-Kid $ts $rr)
             }
         }
@@ -773,6 +762,7 @@ function Render-LiveSelect {
         [void](Add-Kid $right (New-Card $ts))
     }
     $as = New-Stack 'Vertical'
+    if ($mode -eq 'sr') {
     [void](Add-Kid $as (New-Head 'Asistan' '' '0,0,0,10'))
     foreach ($k in @(@('autoRunes', 'Otomatik rün'), @('itemSets', 'Eşya seti'), @('selectCard', 'Seçim kartı'))) {
         $rr = New-Grid @('*', 'Auto') '0,0,0,6'
@@ -781,6 +771,7 @@ function Render-LiveSelect {
         [void](Add-Kid $as $rr)
     }
     [void](Add-Kid $right (New-Card $as))
+    }
     [void](Add-Kid $b $cols)
 }
 function Get-LiveCid($P) {
@@ -932,6 +923,7 @@ function Render-Settings {
                      @('itemStrip', 'ŞİMDİ AL şeridi ve altın farkı', 'Mini haritanın üstünde alınacak parça ve koridor koridor altın farkı.'),
                      @('tips', 'Kısa ipuçları', 'Bir şey değişince haritanın üstünde 6 saniye görünür: altının yetti, plan değişti, bir rakip beslendi.'),
                      @('tabGold', 'Tab altın farkı', 'Tab''a basılı tutunca skor tablosunun yanında farklar.'),
+                     @('augPanel', 'Takviye listesi (F8)', 'Arena ve ARAM Şamata''da F8''i basılı tutunca takviyelerin kademe listesi görünür. Oyunun durumuna göre değişmez; sabit bir listedir.'),
                      @('skillHint', 'Beceri işareti', 'Seviye atlayınca hangi yeteneği geliştireceğin, yetenek çubuğunun üstünde.'))) { [void](Add-Kid $s2 (New-ToggleRow $k[0] $k[1] $k[2])) }
     [void](Add-Kid $b (New-Card $s2 '0,0,0,16' '24'))
 
