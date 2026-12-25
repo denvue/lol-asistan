@@ -263,15 +263,15 @@ function Show-Scout($J) {
 }
 
 function Update-Scout([IntPtr]$G) {
-    # Sol üst: yükleme ekranında ve ilk 90 sn tam tablo; sonra sadece yeni bir not gelince 30 sn. Tıklamalar hep oyuna geçer.
+    # Sol üst: yükleme ekranında ve ilk 60 sn tam tablo; sonra sadece yeni bir not gelince 30 sn. Tıklamalar hep oyuna geçer.
     $note = ''; $nt = [datetime]::MinValue
     if (Test-Path $noteFile) {
         $nt = (Get-Item $noteFile).LastWriteTime
         if ($nt -ge $st.GameStart.AddMinutes(-15)) { $note = ([IO.File]::ReadAllText($noteFile, [Text.Encoding]::UTF8)).Trim() }
     }
     if ($note -and $nt -ne $st.NoteStamp) { $st.NoteStamp = $nt; $st.NoteAt = Get-Date; $st.ScoutHidden = $false }   # yeni not gelince pencere yeniden açılır
-    # Pencere tıklanamadığı için kendi kapanır: tablo ilk 90 saniye, yeni bir not 30 saniye görünür; sonra ekran boş kalır
-    if ($st.GameTime -ge 90) { if (-not $note -or -not $st.NoteAt -or ((Get-Date) - $st.NoteAt).TotalSeconds -gt 30) { if ($scWin.IsVisible) { $scWin.Hide() }; return } }
+    # Pencere tıklanamadığı için kendi kapanır: tablo ilk 60 saniye, yeni bir not 30 saniye görünür; sonra ekran boş kalır
+    if ($st.GameTime -ge 60) { if (-not $note -or -not $st.NoteAt -or ((Get-Date) - $st.NoteAt).TotalSeconds -gt 30) { if ($scWin.IsVisible) { $scWin.Hide() }; return } }
     $t = [datetime]::MinValue
     $hasScout = Test-Path $scoutFile
     if ($hasScout) { $t = (Get-Item $scoutFile).LastWriteTime; $hasScout = $t -ge $st.GameStart }
@@ -283,7 +283,7 @@ function Update-Scout([IntPtr]$G) {
         try { Show-Scout (Read-JsonFile $scoutFile) } catch { }
     }
     if (-not $hasScout) { $sui.SNotes.Visibility = 'Collapsed'; $sui.SGrid.Children.Clear() }
-    $compact = $st.GameTime -ge 90
+    $compact = $st.GameTime -ge 60
     $sui.SClaude.Text = $note
     $sui.SClaude.Visibility = if ($note) { 'Visible' } else { 'Collapsed' }
     $sui.SGrid.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
