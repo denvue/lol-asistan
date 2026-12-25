@@ -15,6 +15,7 @@ param(
     [int]$MapStage = 1,    # test: MapSnapshot'ta kaçıncı tur
     [string]$LiveDir = '',  # test: oyunun canlı verisi yerine bu klasördeki json dosyaları okunur
     [switch]$AdviceTest,   # test: eşya/altın hesabını bir kez çalıştırıp yazdır ve çık
+    [string]$TabSnapshot,  # test: -AdviceTest ile birlikte, Tab panelini bu PNG'ye kaydet
     [string]$TipSnapshot,  # test: ipucu penceresini bu PNG'ye kaydet ve çık
     [int]$ParentPid = 0    # başlatıcı: bu süreç kapanınca panel de kapanır
 )
@@ -632,6 +633,9 @@ function Get-ItemAdvice {
         $me = $pl | Where-Object { $_.riotId -eq $meName -or $_.summonerName -eq $meName } | Select-Object -First 1
         if (-not $me) { Write-AdvErr 'oyuncu listesinde kendini bulamadı (izleyici modu olabilir)'; return $null }
         if (-not $st.LiveSide) { $st.LiveSide = [string]$me.team }
+        # Kendi skorun (Tab panelinde gösterilir): öldürme/ölüm/asist, minyon, takım öldürmelerine katılım
+        $tk = 0; foreach ($x in $pl) { if ($x.team -eq $me.team) { $tk += [int]$x.scores.kills } }
+        $st.Kda = @{ K = [int]$me.scores.kills; D = [int]$me.scores.deaths; A = [int]$me.scores.assists; Cs = [int]$me.scores.creepScore; TeamK = $tk }
         $adv = @{ L1 = ''; L2 = ''; Gold = @(); Team = 0; HasGold = $false }
         # 1) Altın farkı (eşya değeri; Tab ekranındaki eşyalardan): koridor koridor ve takım. Eşya planından bağımsız.
         if ($ItemsDb) {
@@ -785,11 +789,23 @@ function New-TabPill([string]$Text, [string]$Color, [string]$Sub = '', [int]$Siz
     $b
 }
 
-function Show-TabGold($Adv, [IntPtr]$G) {
+function Get-MyStatLines {
+    # Tab panelinin altındaki küçük liste: yalnız kendi skorun
+    $k = $st.Kda; if (-not $k) { return @() }
+    $tr = [Globalization.CultureInfo]'tr-TR'
+    $oran = if ([int]$k.D -eq 0) { 'kusursuz' } else { (([int]$k.K + [int]$k.A) / [int]$k.D).ToString('0.0', $tr) }
+    $l = @(, @('KDA', "$($k.K)/$($k.D)/$($k.A)", $oran))
+    $dk = [double]$st.GameTime / 60
+    $l += , @('Minyon', "$($k.Cs)", $(if ($dk -ge 1) { ([int]$k.Cs / $dk).ToString('0.0', $tr) + '/dk' } else { '' }))
+    if ([int]$k.TeamK -gt 0) { $l += , @('Katılım', ('%{0:0}' -f (100.0 * ([int]$k.K + [int]$k.A) / [int]$k.TeamK)), '') }
+    $l
+}
+function Show-TabGold($Adv, [IntPtr]$G, [switch]$NoShow) {
     $rc = New-Object OvlW32+RECT
     if (-not [OvlW32]::GetWindowRect($G, [ref]$rc)) { return }
     $w = $rc.R - $rc.L; $h = $rc.B - $rc.T
-    $key = "$w|$h|" + ((@($Adv.Gold) | ForEach-Object { "$($_[0])$($_[1])" }) -join '|') + "|$($Adv.Team)"
+    $stats = @(Get-MyStatLines)
+    $key = "$w|$h|" + ((@($Adv.Gold) | ForEach-Object { "$($_[0])$($_[1])" }) -join '|') + "|$($Adv.Team)|" + ((@($stats) | ForEach-Object { $_ -join ':' }) -join '|')
     if ($key -ne $st.TabKey) {
         $st.TabKey = $key
         $tCanvas.Children.Clear()
@@ -807,12 +823,32 @@ function Show-TabGold($Adv, [IntPtr]$G) {
             $i++
         }
         $tabWin.Width = 160
-        $tabWin.Height = (& $ty ([double]$TabGeo.row1 + 5 * [double]$TabGeo.step)) - $top0
+        $tabH = (& $ty ([double]$TabGeo.row1 + 5 * [double]$TabGeo.step)) - $top0
+        # Kendi skorun: koridor farklarının altında küçük bir liste
+        if ($stats.Count) {
+            $box = New-Object Windows.Controls.Border
+            $box.Background = New-Brush '#E60A1014'; $box.CornerRadius = New-Object Windows.CornerRadius 4; $box.Padding = New-Object Windows.Thickness 7, 4, 7, 4
+            $sp = New-Object Windows.Controls.StackPanel
+            foreach ($ln in $stats) {
+                $row = New-Object Windows.Controls.TextBlock; $row.FontSize = 11
+                foreach ($part in @(@("$($ln[0])  ", '#A09B8C', $false), @([string]$ln[1], '#F0E6D2', $true), @($(if ($ln[2]) { "  $($ln[2])" } else { '' }), '#C8AA6E', $false))) {
+                    if (-not $part[0]) { continue }
+                    $run = New-Object Windows.Documents.Run ([string]$part[0]); $run.Foreground = New-Brush $part[1]; if ($part[2]) { $run.FontWeight = [Windows.FontWeights]::Bold }
+                    $row.Inlines.Add($run)
+                }
+                [void]$sp.Children.Add($row)
+            }
+            $box.Child = $sp
+            [Windows.Controls.Canvas]::SetLeft($box, 0); $by = (& $ty ([double]$TabGeo.row1 + 4 * [double]$TabGeo.step)) - 13 - $top0 + 30   # son koridor etiketinin hemen altı
+            [Windows.Controls.Canvas]::SetTop($box, $by); [void]$tCanvas.Children.Add($box)
+            $tabH = [Math]::Max($tabH, $by + 10 + 16 * $stats.Count)
+        }
+        $tabWin.Height = $tabH
         $st.TabTop0 = $top0
     }
     $tabWin.Left = $rc.L + $w / 2 + ([double]$TabGeo.edgeX - 0.5) * 1920 * ($h / 1080.0) * (Get-HudK) + 6
     $tabWin.Top = $rc.T + $st.TabTop0
-    if (-not $tabWin.IsVisible) { $tabWin.Show() }
+    if (-not $NoShow -and -not $tabWin.IsVisible) { $tabWin.Show() }
 }
 
 function Save-TabShot([IntPtr]$G) {
@@ -1254,6 +1290,16 @@ if ($AdviceTest) {
     "MOD: $($st.GameMode)"; "L1: $($a.L1)"; "L2: $($a.L2)"; "TAKIM: $($a.Team)  ALTIN VAR: $($a.HasGold)"
     foreach ($g in @($a.Gold)) { "  $($g[0]): $($g[1])  ($($g[2]) / $($g[3]))" }
     "IPUCU: " + (@($st.Tips) -join ' | ')
+    $st.GameTime = [double](Invoke-Live '/liveclientdata/gamestats').gameTime
+    "SKOR: " + ((@(Get-MyStatLines) | ForEach-Object { $_ -join ' ' }) -join ' | ')
+    if ($TabSnapshot) {
+        Show-TabGold $a ([OvlW32]::GetForegroundWindow()) -NoShow
+        $tCanvas.Measure((New-Object Windows.Size 200, $tabWin.Height)); $tCanvas.Arrange((New-Object Windows.Rect 0, 0, 200, $tabWin.Height)); $tCanvas.UpdateLayout()
+        $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap 200, ([int][Math]::Ceiling($tabWin.Height)), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+        $bmp.Render($tCanvas)
+        $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+        $fs = [IO.File]::Create($TabSnapshot); $enc.Save($fs); $fs.Close()
+    }
     return
 }
 if ($TipSnapshot) {
