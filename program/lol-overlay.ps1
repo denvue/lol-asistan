@@ -840,6 +840,7 @@ function Show-TabGold($Adv, [IntPtr]$G, [switch]$NoShow) {
             }
             $box.Child = $sp
             [Windows.Controls.Canvas]::SetLeft($box, 0); $by = (& $ty ([double]$TabGeo.row1 + 4 * [double]$TabGeo.step)) - 13 - $top0 + 30   # son koridor etiketinin hemen altı
+            if (-not @($Adv.Gold).Count) { $by = 30 }   # koridor yoksa (ARAM) takım etiketinin hemen altı
             [Windows.Controls.Canvas]::SetTop($box, $by); [void]$tCanvas.Children.Add($box)
             $tabH = [Math]::Max($tabH, $by + 10 + 16 * $stats.Count)
         }
