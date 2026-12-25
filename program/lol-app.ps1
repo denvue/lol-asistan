@@ -315,7 +315,7 @@ $win = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $App
 $ui = @{}
 foreach ($n in 'Root', 'Logo', 'NavHome', 'NavMatches', 'PageMatches', 'MatchesBody', 'PageMatch', 'MatchBody', 'NavLive', 'NavChamps', 'NavSettings', 'LiveDot', 'PatchLbl', 'SearchBox', 'StatusDot', 'StatusText',
                'BtnMin', 'BtnMax', 'BtnClose', 'SearchPop', 'SearchPopBody', 'SearchList', 'PageHome', 'HomeBody', 'PageLive', 'LiveBody',
-               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'NavAugs', 'PageAugs', 'AugsBody', 'NavComps', 'PageComps', 'CompsBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
+               'PageChamps', 'ChampsBody', 'PageChamp', 'ChampBody', 'NavAugs', 'PageAugs', 'AugsBody', 'NavComps', 'PageComps', 'CompsBody', 'NavGb', 'PageGb', 'GbBody', 'PageSettings', 'SettingsBody', 'Toast', 'ToastText', 'ProfBox', 'ProfName', 'ProfTag', 'ProfIcon') { $ui[$n] = $win.FindName($n) }
 # Simge dosyasının adı bilerek 'ascendo.ico': Windows kısayol simgesini dosya yoluna göre hafızada tutar, eski yolda (ikon.ico) eski resmi göstermeyi sürdürür
 $iconPath = Join-Path $Root 'ascendo.ico'
 if (-not (Test-Path $iconPath)) { $iconPath = Join-Path $Root 'ikon.ico' }
@@ -340,6 +340,7 @@ function Show-Toast([string]$Text, [int]$Sec = 3) { $ui.ToastText.Text = $Text; 
 . (Join-Path $AppDir 'mac.ps1')
 . (Join-Path $AppDir 'takviye.ps1')
 . (Join-Path $AppDir 'kompler.ps1')
+. (Join-Path $AppDir 'geribildirim.ps1')
 . (Join-Path $AppDir 'his.ps1')
 # Yazi tipi dosyalari varsa (app\fontlar\*.ttf) pencere ve basliklar onu kullanir
 $fontDir = Join-Path $AppDir 'fontlar'
@@ -367,9 +368,9 @@ if ($ProfilOrnek) {
 }
 
 function Show-Page([string]$Name) {
-    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageAugs', 'PageComps', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
+    foreach ($p in 'PageHome', 'PageMatches', 'PageMatch', 'PageLive', 'PageChamps', 'PageChamp', 'PageAugs', 'PageComps', 'PageGb', 'PageSettings') { $ui[$p].Visibility = $(if ($p -eq $Name) { 'Visible' } else { 'Collapsed' }) }
     $st.Page = $Name; $st.AnimNext = $true; $swPage = [Diagnostics.Stopwatch]::StartNew()
-    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageAugs = 'NavAugs'; PageComps = 'NavComps'; PageSettings = 'NavSettings' }[$Name]
+    $nav = @{ PageHome = 'NavHome'; PageMatches = 'NavMatches'; PageMatch = 'NavMatches'; PageLive = 'NavLive'; PageChamps = 'NavChamps'; PageChamp = 'NavChamps'; PageAugs = 'NavAugs'; PageComps = 'NavComps'; PageGb = 'NavGb'; PageSettings = 'NavSettings' }[$Name]
     if (-not $ui[$nav].IsChecked) { $st.NavLock = $true; $ui[$nav].IsChecked = $true; $st.NavLock = $false }
     try {
         switch ($Name) {
@@ -379,6 +380,7 @@ function Show-Page([string]$Name) {
             'PageChamps' { Render-Champs }
             'PageAugs' { Render-Augs }
             'PageComps' { Render-Comps }
+            'PageGb' { Render-Gb }
             'PageSettings' { Render-Settings }
         }
     } catch { Write-AppLog "$Name çizilemedi: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptName | Split-Path -Leaf):$($_.InvocationInfo.ScriptLineNumber)" }
@@ -391,8 +393,10 @@ $ui.NavHome.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageHome' } })
 $ui.NavMatches.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageMatches' } })
 $ui.NavLive.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageLive' } })
 $ui.NavChamps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageChamps' } })
+if (-not $TakviyeListesi) { $ui.NavAugs.Visibility = 'Collapsed' }
 $ui.NavAugs.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageAugs' } })
 $ui.NavComps.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageComps' } })
+$ui.NavGb.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageGb' } })
 $ui.NavSettings.Add_Checked({ if (-not $st.NavLock) { Show-Page 'PageSettings' } })
 
 # Pencere düğmeleri; büyütülünce kenarlar ekrandan taşmasın
@@ -689,9 +693,10 @@ function Step-Snapshot {
             Save-Shot 'kompler' $win.Content; Save-Shot 'kompler-tam' $ui.CompsBody; $st.TftAra = 'jinx'; Render-Comps
         }
         11 { if ($st.TftKuyruk) { return }; Save-Shot 'kompler-arama' $win.Content; $st.TftAra = 'zzz'; Render-Comps }
-        12 { Save-Shot 'kompler-bos' $win.Content; $st.TftAra = ''; Show-Page 'PageSettings' }
-        13 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
-        14 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
+        12 { Save-Shot 'kompler-bos' $win.Content; $st.TftAra = ''; $st.Gb.Metin = 'Seçim ekranında ban önerisine tıkladım, banlamadı. Normal oyundaydım.'; Show-Page 'PageGb' }
+        13 { Save-Shot 'geribildirim' $win.Content; $st.Gb.Metin = ''; Show-Page 'PageSettings' }
+        14 { Save-Shot 'ayarlar' $win.Content; Save-Shot 'ayarlar-tam' $ui.SettingsBody; $ui.SearchBox.Text = 'ka' }
+        15 { Save-Shot 'arama' $ui.SearchPopBody; Write-AppLog 'Görüntüler kaydedildi.'; $st.Quit = $true; [Windows.Application]::Current.Shutdown() }
     }
     $snap.Step++
 }

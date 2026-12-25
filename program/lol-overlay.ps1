@@ -1225,7 +1225,7 @@ $tabTimer.Add_Tick({
         # Arena ve ARAM Şamata: F8 basılı tutulurken takviye kademe listesi
         $am = Get-AugPanelMode
         $f8 = ([OvlW32]::GetAsyncKeyState(0x77) -band 0x8000) -ne 0
-        $augOk = $f8 -and $am -and (Get-Ayar 'augPanel') -and $st.Phase -eq 'InProgress' -and $g -ne [IntPtr]::Zero -and [OvlW32]::GetForegroundWindow() -eq $g
+        $augOk = $TakviyeListesi -and $f8 -and $am -and (Get-Ayar 'augPanel') -and $st.Phase -eq 'InProgress' -and $g -ne [IntPtr]::Zero -and [OvlW32]::GetForegroundWindow() -eq $g
         if ($augOk) { Show-AugPanel $g $am } elseif ($augWin.IsVisible) { $augWin.Hide() }
     } catch { }
 })

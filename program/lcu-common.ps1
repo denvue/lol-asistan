@@ -79,6 +79,10 @@ function Invoke-Lcu([hashtable]$Cred, [string]$Method, [string]$Path, $Body = $n
 
 # Oyuncu bir ban önerisine tıklayınca çağrılır (kendiliğinden asla çağrılmaz).
 # Dönen: 'banlandi' (sıra sendeydi, ban atıldı), 'isaretlendi' (sıra henüz gelmedi, niyet olarak gösterildi), 'yok' (atılacak banın yok)
+# Takviye kademe listesi (Takviyeler sayfası ve oyun içi F8 paneli). Riot'un kuralıyla çelişme riski yüzünden kapalı;
+# Riot'a uygulama kaydı ve onayı gelmeden açma.
+$TakviyeListesi = $false
+
 function Invoke-BanChampion([hashtable]$Cred, [int]$Cid) {
     $s = Invoke-Lcu $Cred 'GET' '/lol-champ-select/v1/session'
     $mine = @(foreach ($grp in $s.actions) { foreach ($a in $grp) { if ($a.type -eq 'ban' -and $a.actorCellId -eq $s.localPlayerCellId -and -not $a.completed) { $a } } })

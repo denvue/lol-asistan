@@ -923,7 +923,6 @@ function Render-Settings {
                      @('itemStrip', 'ŞİMDİ AL şeridi ve altın farkı', 'Mini haritanın üstünde alınacak parça ve koridor koridor altın farkı.'),
                      @('tips', 'Kısa ipuçları', 'Bir şey değişince haritanın üstünde 6 saniye görünür: altının yetti, plan değişti, bir rakip beslendi.'),
                      @('tabGold', 'Tab altın farkı', 'Tab''a basılı tutunca skor tablosunun yanında farklar.'),
-                     @('augPanel', 'Takviye listesi (F8)', 'Arena ve ARAM Şamata''da F8''i basılı tutunca takviyelerin kademe listesi görünür. Oyunun durumuna göre değişmez; sabit bir listedir.'),
                      @('skillHint', 'Beceri işareti', 'Seviye atlayınca hangi yeteneği geliştireceğin, yetenek çubuğunun üstünde.'))) { [void](Add-Kid $s2 (New-ToggleRow $k[0] $k[1] $k[2])) }
     [void](Add-Kid $b (New-Card $s2 '0,0,0,16' '24'))
 
