@@ -7,6 +7,15 @@ $kok = $PSScriptRoot
 $v = $null; if (-not [version]::TryParse($Surum, [ref]$v)) { throw "Surum numarasi gecersiz: $Surum (ornek: 1.2)" }
 $mf = Join-Path $kok 'program\surum.json'
 if (Test-Path $mf) { $eski = [version]((Get-Content $mf -Raw | ConvertFrom-Json).surum); if ($v -le $eski) { throw "Yeni surum ($Surum) yayindaki surumden ($eski) buyuk olmali." } }
+# Surumle giden veri: guncelleme data\ klasorune dokunmaz, o yuzden paylasilan veri program\veri altinda gider;
+# uygulama acilista kendi data\ klasorundekinden yeniyse yerine koyar.
+foreach ($n in 'meta.json', 'tft-kompler.json') {
+    $s = Join-Path $kok "program\data\$n"; $d = Join-Path $kok "program\veri\$n"
+    if ((Test-Path $s) -and (-not (Test-Path $d) -or (Get-FileHash $s).Hash -ne (Get-FileHash $d).Hash)) {
+        New-Item -ItemType Directory -Force (Split-Path $d -Parent) | Out-Null; Copy-Item $s $d -Force; git -C $kok add "program/veri/$n"
+    }
+}
+if (@(git -C $kok diff --cached --name-only).Count) { git -C $kok commit -q -m "Surumle giden veri" }
 $kirli = @(git -C $kok status --porcelain | Where-Object { $_ -notmatch 'program/surum\.json' })
 if ($kirli.Count) { throw "Kaydedilmemis degisiklik var, once commit et:`n$($kirli -join "`n")" }
 $dosyalar = [ordered]@{}

@@ -42,6 +42,22 @@ function Read-J([string]$Path) {
     if (Test-Path $Path) { try { return , $JS.DeserializeObject([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)) } catch { } }
     $null
 }
+# Sürümle gelen veri (veri\ klasörü): data\ içindeki yoksa, okunamıyorsa ya da daha eskiyse yerine konur.
+# Kullanıcının kendi güncellediği daha yeni veri ezilmez. (Güncelleme data\ klasörüne dokunmadığı için veri bu yoldan gelir.)
+function Install-ShippedData([string]$From, [string]$To) {
+    $n = 0
+    foreach ($vf in @(@('meta.json', 'updated'), @('tft-kompler.json', 'tarih'))) {
+        try {
+            $src = Join-Path $From $vf[0]; if (-not (Test-Path $src)) { continue }
+            $dst = Join-Path $To $vf[0]
+            $yeni = Read-J $src; if (-not $yeni) { continue }
+            $eski = Read-J $dst
+            if (-not $eski -or [string]::CompareOrdinal([string]$yeni[$vf[1]], [string]$eski[$vf[1]]) -gt 0) { Copy-Item $src $dst -Force; $n++ }
+        } catch { }
+    }
+    $n
+}
+[void](Install-ShippedData (Join-Path $Root 'veri') $DataDir)
 $Meta = Read-J (Join-Path $DataDir 'meta.json')
 $BuildsAll = Read-J (Join-Path $DataDir 'builds.json')
 $Builds = if ($BuildsAll) { $BuildsAll['builds'] } else { @{} }
