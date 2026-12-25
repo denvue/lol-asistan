@@ -554,7 +554,12 @@ function Update-Card {
                         if (-not $st.BanMsgKeep) { $ui.BanMsg.Text = [string]@($s.banRecommendations)[0].why }
                         $ui.BanBox.Visibility = 'Visible'
                     } else { $st.BanMsgKeep = $false }
-                    if ($s.hover -and -not $s.locked) { $ui.Hover.Text = (@($s.hover.lines) -join "`n") }
+                    $hv = @(); if ($s.hover -and -not $s.locked) { $hv += @($s.hover.lines) }
+                    if ($s.duo) {
+                        if ($s.duo.list -and @($s.duo.list).Count) { $hv += "$($s.duo.title): " + ((@($s.duo.list) | ForEach-Object { "$($_.champion) ($($_.text))" }) -join ' · ') }
+                        if ($s.duo.pair) { $hv += "İkiliniz: $($s.duo.pair)" }
+                    }
+                    $ui.Hover.Text = ($hv -join "`n")
                     if ($s.locked -and $s.runes) { $ui.Rune.Text = "Rün kuruldu ✓  " + ([string]$s.runes).Split(':')[0] }
                 } catch { Write-OvlLog "son-secim okunamadı: $($_.Exception.Message)" }
             }

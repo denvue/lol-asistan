@@ -649,6 +649,32 @@ function Render-LiveSelect {
         [void](Add-Kid $bs $ug)
         [void](Add-Kid $left (New-Card $bs))
     }
+    # Alt koridor ikilisi
+    $duo = $sel['duo']
+    if ($duo -and (@($duo['list']).Count -or $duo['pair'])) {
+        $ds = New-Stack 'Vertical'
+        $benim = [string]$duo['kind'] -eq 'ben'
+        $dsub = if ($benim) { 'Birlikte kazanma oranına göre · tıkla: istemcide seç' } elseif (@($duo['list']).Count) { 'Birlikte kazanma oranına göre · yanındakine önerebilirsin' } else { '' }
+        [void](Add-Kid $ds (New-Head $(if ($duo['title'] -and @($duo['list']).Count) { [string]$duo['title'] } else { 'Alt koridor ikilin' }) $dsub '0,0,0,12'))
+        $dw = New-Wrapp
+        foreach ($d in @($duo['list'])) {
+            $dc = [int]$d['id']
+            $row = New-Object Windows.Controls.Border; $row.CornerRadius = '12'; $row.Padding = '10,8'; $row.Margin = '0,0,8,8'; $row.Background = Get-Br '#1C1C20'
+            $dg = New-Stack 'Horizontal'
+            [void](Add-Kid $dg (New-ChampIcon $dc 40 '10' '0,0,10,0'))
+            $dn = New-Stack 'Vertical'; $dn.VerticalAlignment = 'Center'
+            [void](Add-Kid $dn (New-T (Get-CName $dc) 13.5 $C.Text 'SemiBold'))
+            [void](Add-Kid $dn (New-T "$($d['text']) puan" 11.5 $C.Win 'Normal' '0,2,0,0'))
+            [void](Add-Kid $dg $dn)
+            $row.Child = $dg
+            if ($benim) { Set-PickClick $row $dc }
+            [void](Add-Kid $dw $row)
+        }
+        [void](Add-Kid $ds $dw)
+        if ($duo['pair']) { [void](Add-Kid $ds (New-Wrap "Şu anki ikiliniz: $($duo['pair']) puan (ikilinin kazanma oranı, şampiyonunun ortalamasına göre)" 12 $C.Sub '0,4,0,0')) }
+        [void](Add-Kid $left (New-Card $ds))
+    }
+
     # Şampiyon önerileri
     $recs = @($sel['recommendations'] | Select-Object -First 5)
     if ($recs.Count -and -not $sel['locked']) {

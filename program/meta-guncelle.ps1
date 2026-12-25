@@ -137,6 +137,16 @@ foreach ($lane in $Lanes) {
             $entry.runes = [ordered]@{ pri = @($set.pri); sec = @($set.sec); mod = @($set.mod)
                                        wr = [Math]::Round([double]$rr.summary.runes.pick.wr - $offset, 2); n = [int]$rr.summary.runes.pick.n }
         }
+        # Alt koridor ikilisi: nişancı için desteklerle, destek için nişancılarla birlikte kazanma oranı
+        $wl = @{ bottom = 'support'; support = 'bottom' }[$lane]
+        if ($wl) {
+            $tr = Get-Lola 'build-team' $cslug $lane
+            if ($tr -and $tr.team -and $tr.team.$wl) {
+                $m = [ordered]@{}
+                foreach ($t in $tr.team.$wl) { $m["$([int]$t[0])"] = @([Math]::Round([double]$t[1] - $offset, 2), [int]$t[5]) }
+                $entry['with'] = [ordered]@{ $wl = $m }
+            }
+        }
         $meta.lanes[$lane]["$cid"] = $entry
         Write-Host ("`r  {0,4}/{1}  {2,-8} {3,-14} kazanma %{4,5:N1}  oynanma %{5,4:N1}   istek: {6}     " -f $done, $total, $lane, $NameOf[$cid], $entry.wr, $pr, $script:Requests) -NoNewline
     }
