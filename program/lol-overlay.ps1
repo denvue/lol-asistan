@@ -745,16 +745,17 @@ function Update-Tip($R, $Geo) {
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LoL An" WindowStyle="None" AllowsTransparency="True" Background="Transparent" SizeToContent="WidthAndHeight"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" FontFamily="Segoe UI">
-  <Grid x:Name="AnGrid">
-    <StackPanel x:Name="AnRoot" Margin="30,22" Opacity="0" RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center">
-      <StackPanel.RenderTransform>
+  <Grid x:Name="AnGrid" Margin="18">
+    <Border x:Name="AnRoot" Background="#EB0A1014" BorderBrush="#0AC8B9" BorderThickness="1" CornerRadius="17" Padding="16,7" Opacity="0" RenderTransformOrigin="0.5,0.5">
+      <Border.RenderTransform>
         <TransformGroup><ScaleTransform x:Name="AnScale"/><TranslateTransform x:Name="AnMove"/></TransformGroup>
-      </StackPanel.RenderTransform>
-      <StackPanel.Effect><DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="1" Opacity="0.95"/></StackPanel.Effect>
-      <TextBlock x:Name="AnText" FontFamily="Bahnschrift Condensed, Bahnschrift, Segoe UI" FontSize="30" FontWeight="Bold" Foreground="#F2C75C" HorizontalAlignment="Center"/>
-      <Rectangle x:Name="AnDot" Width="34" Height="2" Fill="#F2C75C" HorizontalAlignment="Center" Margin="0,3,0,4"/>
-      <TextBlock x:Name="AnSub" FontFamily="Bahnschrift, Segoe UI" FontSize="13" FontWeight="SemiBold" Foreground="#E8E4DA" HorizontalAlignment="Center"/>
-    </StackPanel>
+      </Border.RenderTransform>
+      <StackPanel Orientation="Horizontal">
+        <Ellipse x:Name="AnDot" Width="8" Height="8" Fill="#0AC8B9" VerticalAlignment="Center" Margin="0,1,9,0"/>
+        <TextBlock x:Name="AnText" Foreground="#F0E6D2" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock x:Name="AnSub" Foreground="#A09B8C" FontSize="12" Margin="12,1,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
   </Grid>
 </Window>
 '@
@@ -790,9 +791,10 @@ function Get-Moment([int]$K, [int]$D, [int]$A) {
 function Set-MomentLook($M) {
     $kill = $M.Kind -eq 'kill'
     $bc = New-Object Windows.Media.BrushConverter
-    $anUi.AnText.Text = ([string]$M.Text).ToUpper($tr); $anUi.AnSub.Text = [string]$M.Sub
-    $anUi.AnDot.Fill = $bc.ConvertFromString($(if ($kill) { '#F2C75C' } else { '#D9645A' }))
-    $anUi.AnText.Foreground = $bc.ConvertFromString($(if ($kill) { '#F2C75C' } else { '#D8D4CC' }))
+    $anUi.AnText.Text = [string]$M.Text; $anUi.AnSub.Text = [string]$M.Sub
+    $anUi.AnRoot.BorderBrush = $bc.ConvertFromString($(if ($kill) { '#0AC8B9' } else { '#5B5A56' }))
+    $anUi.AnDot.Fill = $bc.ConvertFromString($(if ($kill) { '#0AC8B9' } else { '#8A8778' }))
+    $anUi.AnText.Foreground = $bc.ConvertFromString($(if ($kill) { '#F0E6D2' } else { '#C8C3B4' }))
 }
 function Show-Moment($M, $R) {
     $kill = $M.Kind -eq 'kill'
@@ -1414,7 +1416,6 @@ if ($MomentTest) {
     $out | Out-File (Join-Path $MomentTest 'an.txt') -Encoding utf8
     foreach ($k in $shots.Keys) {
         Set-MomentLook $shots[$k]; $anUi.AnRoot.Opacity = 1
-        $gb = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromRgb(58, 84, 52)), ([Windows.Media.Color]::FromRgb(96, 110, 88)), 35; $anUi.AnGrid.Background = $gb
         $root = $anWin.Content
         $root.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
         $root.Arrange((New-Object Windows.Rect 0, 0, $root.DesiredSize.Width, $root.DesiredSize.Height)); $root.UpdateLayout()
@@ -1425,7 +1426,7 @@ if ($MomentTest) {
     }
     if ($Demo) {
         # animasyonu ekranda gerçekten oynat (öldürme, sonra ölüm) ve hata çıkarsa yaz
-        $anUi.AnRoot.Opacity = 0; $anUi.AnGrid.Background = $null
+        $anUi.AnRoot.Opacity = 0
         $R = [pscustomobject]@{ L = 0; T = 0; R = [Windows.SystemParameters]::PrimaryScreenWidth; B = [Windows.SystemParameters]::PrimaryScreenHeight }
         $res = @()
         try { Show-Moment $shots['kill'] $R; $res += "kill gösterildi, görünür: $($anWin.IsVisible)" } catch { $res += "kill HATA: $($_.Exception.Message)" }
