@@ -522,7 +522,7 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
         $blocks += & $blk ("$n. eşya" + $(if ($it.why) { ": $($it.why)" } else { '' })) @($it.id)
     }
     $title = "Ascendo: $(Get-ChampName $Cid)"
-    if ($DryRun) { Write-Log "[DryRun] Eşya seti hazırlandı: $title ($($blocks.Count) blok)" 'Magenta'; return }
+    if ($DryRun) { Write-Log "[DryRun] Eşya seti hazırlandı: $title ($($blocks.Count) blok)" 'Magenta'; return $true }
     $sid = (Invoke-Lcu $Cred 'GET' '/lol-summoner/v1/current-summoner').summonerId
     $cur = Invoke-Lcu $Cred 'GET' "/lol-item-sets/v1/item-sets/$sid/sets"
     $backup = Join-Path $DataDir 'esya-setleri-yedek.json'
@@ -530,16 +530,17 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     $keep = @($cur.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
     $new = [ordered]@{
         title = $title; type = 'custom'; map = 'any'; mode = 'any'; sortrank = 0; startedFrom = 'blank'
-        associatedChampions = @($Cid); associatedMaps = @(11, 12); preferredItemSlots = @(); blocks = $blocks
+        associatedChampions = @($Cid); associatedMaps = @(); preferredItemSlots = @(); blocks = $blocks
         uid = [guid]::NewGuid().ToString()
     }
-    $body = [ordered]@{ accountId = $cur.accountId; itemSets = @($keep + $new); timestamp = [long]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) }
+    $body = [ordered]@{ accountId = $cur.accountId; itemSets = @(@($new) + $keep); timestamp = [long]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) }
     Invoke-Lcu $Cred 'PUT' "/lol-item-sets/v1/item-sets/$sid/sets" $body | Out-Null
     $after = Invoke-Lcu $Cred 'GET' "/lol-item-sets/v1/item-sets/$sid/sets"
     $mine = @($after.itemSets | Where-Object { $_.title -eq $title })
     $others = @($after.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
-    if ($mine.Count -and $others.Count -eq $keep.Count) { Write-Log "Eşya seti kuruldu: $title (mağazada 'Ascendo' setini seç)" 'Green' }
-    else { Write-Log "Eşya seti doğrulanamadı (benim: $($mine.Count), diğer: $($others.Count)/$($keep.Count))" 'Red' }
+    if ($mine.Count -and $others.Count -eq $keep.Count) { Write-Log "Eşya seti kuruldu: $title (mağazada 'Ascendo' setini seç)" 'Green'; return $true }
+    Write-Log "Eşya seti doğrulanamadı (benim: $($mine.Count), diğer: $($others.Count)/$($keep.Count))" 'Red'
+    $false
 }
 
 # --- Orman rotası (ilk tur) ------------------------------------------------------------------------
@@ -719,9 +720,8 @@ while ($true) {
                     if ($plan -and -not $NoItems -and (Get-Ayar 'itemSets')) {
                         $ikey = "$($info.MyPick)|$(@($plan.items | ForEach-Object { $_.id }) -join ',')|$($plan.boots)"
                         if ($ikey -ne $itemFor) {
-                            $itemFor = $ikey
                             Show-Plan $plan
-                            try { Set-ItemSet $cred $info.MyPick $plan } catch { Write-Log "Eşya seti yazılamadı: $($_.Exception.Message)" 'Red' }
+                            try { if (Set-ItemSet $cred $info.MyPick $plan) { $itemFor = $ikey } else { $csSig = '' } } catch { Write-Log "Eşya seti yazılamadı: $($_.Exception.Message)" 'Red' }
                         }
                     }
                     # ARAM: koridor yok, rakip görünmez. Şampiyon belli olunca (zar atınca da) ARAM'ın en popüler rün ve eşyaları kurulur.
@@ -734,7 +734,7 @@ while ($true) {
                             if (-not $plan) { Write-Log "$(Get-ChampName $info.MyPick) için ARAM verisi yok." 'DarkYellow' }
                             else {
                                 if (-not $NoRunes -and (Get-Ayar 'autoRunes') -and $plan.runes) { $runeText = Set-RunePage $cred $info.MyPick 'aram' @($plan.runes) '' }
-                                if (-not $NoItems -and (Get-Ayar 'itemSets')) { Show-Plan $plan; Set-ItemSet $cred $info.MyPick $plan }
+                                if (-not $NoItems -and (Get-Ayar 'itemSets')) { Show-Plan $plan; [void](Set-ItemSet $cred $info.MyPick $plan) }
                             }
                         } catch { Write-Log "ARAM rün/eşya kurulamadı: $($_.Exception.Message)" 'Red' }
                     }

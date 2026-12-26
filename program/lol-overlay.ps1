@@ -17,6 +17,7 @@ param(
     [switch]$AdviceTest,   # test: eşya/altın hesabını bir kez çalıştırıp yazdır ve çık
     [string]$TabSnapshot,  # test: -AdviceTest ile birlikte, Tab panelini bu PNG'ye kaydet
     [string]$TipSnapshot,  # test: ipucu penceresini bu PNG'ye kaydet ve çık
+    [string]$MomentTest,   # test: öldürme/ölüm anı mantığını yazdır, iki görüntüyü bu klasöre kaydet ve çık
     [int]$ParentPid = 0    # başlatıcı: bu süreç kapanınca panel de kapanır
 )
 
@@ -465,6 +466,7 @@ $st = @{
     SelTime = [datetime]::MinValue; Off = $null
     LiveSide = ''; MapKey = ''; LiveTry = [datetime]::MinValue; GameTime = -1.0
     ItemTry = [datetime]::MinValue; ItemAdv = $null; AdvErr = ''; GameMode = ''; BanMsgKeep = $false
+    AnPrev = $null; AnStreak = 0; AnDeathN = 0; AnNew = $null; AnUntil = [datetime]::MinValue
     Tips = (New-Object Collections.Queue); TipUntil = [datetime]::MinValue; TipNext = 0; TipCan = $false; TipFed = @()
     GameStart = [datetime]::MaxValue; ScoutHidden = $false; ScoutStamp = [datetime]::MinValue; NoteStamp = [datetime]::MinValue; TabSince = $null; TabShot = $false; TabKey = ''; SkTry = [datetime]::MinValue; SkIdTry = [datetime]::MinValue; MyCid = 0; SkillOrder = ''; SkLast = ''; RouteStage = 1; StageDone = $false; P2Start = 0.0; LastProg = 0.0; DoneIdx = (New-Object 'System.Collections.Generic.List[int]'); JPrev = $null; JPend = $false; JLast = [datetime]::MinValue; JBase = $null; JGold = 0.0; JCs = 0; JBuff = ''; JBuffAt = [datetime]::MinValue; JBuffWhy = ''; BuffLast = @{}; JLastKey = ''; JSide = ''; CampAt = @{}; CsTry = [datetime]::MinValue; MeName = ''; ParentTry = [datetime]::MinValue; CfgTry = Get-Date
 }
@@ -735,6 +737,95 @@ function Update-Tip($R, $Geo) {
         $tipWin.Left = $R.R - $Geo.Right - $tipWin.ActualWidth
         $tipWin.Top = $top - $tipWin.ActualHeight - 6
     }
+}
+
+# --- An: öldürme aldığında ya da öldüğünde ekranın üst ortasında 2-3 saniyelik küçük animasyon, tıklamayı tutmaz ---
+[xml]$anXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LoL An" WindowStyle="None" AllowsTransparency="True" Background="Transparent" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" FontFamily="Segoe UI">
+  <Grid x:Name="AnGrid" Margin="18">
+    <Border x:Name="AnRoot" Background="#EB0A1014" BorderBrush="#0AC8B9" BorderThickness="1" CornerRadius="17" Padding="16,7" Opacity="0" RenderTransformOrigin="0.5,0.5">
+      <Border.RenderTransform>
+        <TransformGroup><ScaleTransform x:Name="AnScale"/><TranslateTransform x:Name="AnMove"/></TransformGroup>
+      </Border.RenderTransform>
+      <StackPanel Orientation="Horizontal">
+        <Ellipse x:Name="AnDot" Width="8" Height="8" Fill="#0AC8B9" VerticalAlignment="Center" Margin="0,1,9,0"/>
+        <TextBlock x:Name="AnText" Foreground="#F0E6D2" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock x:Name="AnSub" Foreground="#A09B8C" FontSize="12" Margin="12,1,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
+'@
+$anWin = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $anXaml))
+$anUi = @{}; foreach ($n in 'AnGrid', 'AnRoot', 'AnScale', 'AnMove', 'AnDot', 'AnText', 'AnSub') { $anUi[$n] = $anWin.FindName($n) }
+$anWin.Add_SourceInitialized({
+    $h = (New-Object Windows.Interop.WindowInteropHelper $anWin).Handle
+    [void][OvlW32]::SetWindowLong($h, -20, ([OvlW32]::GetWindowLong($h, -20) -bor 0x08000000 -bor 0x80 -bor 0x20 -bor 0x80000))
+})
+$AnKill  = 'Güzel öldürme', 'İki oldu, devam', 'Seri başladı', 'Durdurulamıyorsun'
+$AnDeath = 'Gri ekran sana yakışıyor.', 'Fıskiye seni özlemişti.', 'Haritaya bakmak ücretsiz.', 'Cesurdu ama akıllıca değildi.', 'Rakip teşekkür ediyor.',
+           'Bu dövüşü kim istedi?', 'Altın dağıtma günü mü?', 'Yine mi sen?', 'Plan neydi tam olarak?', 'Fıskiyede görüşürüz.'
+$AnDeathSira = @($AnDeath | Sort-Object { Get-Random })   # her açılışta farklı sıra, hepsi dönmeden tekrar etmez
+function Get-Moment([int]$K, [int]$D, [int]$A) {
+    # Skor bir öncekine göre değiştiyse ne gösterileceğini döndürür. İlk okuma yalnızca başlangıç değeridir.
+    $p = $st.AnPrev; $st.AnPrev = @{ K = $K; D = $D; A = $A }
+    if (-not $p) { return $null }
+    $sub = "$K / $D / $A"
+    $dk = $K - $p.K; $dd = $D - $p.D
+    if ($dd -gt 0) {
+        $st.AnStreak = 0
+        if ($dk -gt 0) { return @{ Kind = 'death'; Text = 'Takas: birini aldın, sen de gittin.'; Sub = $sub } }
+        $st.AnDeathN++
+        return @{ Kind = 'death'; Text = $AnDeathSira[($st.AnDeathN - 1) % $AnDeathSira.Count]; Sub = $sub }
+    }
+    if ($dk -gt 0) {
+        $st.AnStreak += $dk
+        $t = if ($dk -ge 2) { "$dk öldürme birden!" } else { $AnKill[[Math]::Min($st.AnStreak, $AnKill.Count) - 1] }
+        return @{ Kind = 'kill'; Text = $t; Sub = $sub }
+    }
+    $null
+}
+function Set-MomentLook($M) {
+    $kill = $M.Kind -eq 'kill'
+    $bc = New-Object Windows.Media.BrushConverter
+    $anUi.AnText.Text = [string]$M.Text; $anUi.AnSub.Text = [string]$M.Sub
+    $anUi.AnRoot.BorderBrush = $bc.ConvertFromString($(if ($kill) { '#0AC8B9' } else { '#5B5A56' }))
+    $anUi.AnDot.Fill = $bc.ConvertFromString($(if ($kill) { '#0AC8B9' } else { '#8A8778' }))
+    $anUi.AnText.Foreground = $bc.ConvertFromString($(if ($kill) { '#F0E6D2' } else { '#C8C3B4' }))
+}
+function Show-Moment($M, $R) {
+    $kill = $M.Kind -eq 'kill'
+    Set-MomentLook $M
+    if (-not $anWin.IsVisible) { $anWin.Show() }
+    $anWin.UpdateLayout()
+    $anWin.Left = ($R.L + $R.R) / 2 - $anWin.ActualWidth / 2
+    $anWin.Top = $R.T + ($R.B - $R.T) * 0.27
+    $hold = if ($kill) { 2000 } else { 2700 }
+    $st.AnUntil = (Get-Date).AddMilliseconds($hold + 400)
+    $kt = { param($ms) [Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds($ms)) }
+    $op = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    foreach ($f in @(0, 0), @(1, 200), @(1, $hold), @(0, ($hold + 450))) { [void]$op.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame ([double]$f[0]), (& $kt $f[1]))) }
+    $op.Add_Completed({ if ((Get-Date) -ge $st.AnUntil -and $anWin.IsVisible) { $anWin.Hide() } })
+    $anUi.AnRoot.BeginAnimation([Windows.UIElement]::OpacityProperty, $op)
+    $mv = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    if ($kill) {
+        # Öldürme: küçükten hafif taşarak büyür, aşağıdan yerine oturur
+        $sc = New-Object Windows.Media.Animation.DoubleAnimation 0.78, 1.0, ([Windows.Duration][TimeSpan]::FromMilliseconds(340))
+        $ease = New-Object Windows.Media.Animation.BackEase; $ease.Amplitude = 0.6; $ease.EasingMode = 'EaseOut'; $sc.EasingFunction = $ease
+        $anUi.AnScale.BeginAnimation([Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+        $anUi.AnScale.BeginAnimation([Windows.Media.ScaleTransform]::ScaleYProperty, $sc)
+        foreach ($f in @(10, 0), @(0, 300), @(0, $hold), @(-8, ($hold + 450))) { [void]$mv.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame ([double]$f[0]), (& $kt $f[1]))) }
+    } else {
+        # Ölüm: belirir, yavaşça aşağı süzülerek kaybolur
+        $anUi.AnScale.BeginAnimation([Windows.Media.ScaleTransform]::ScaleXProperty, $null); $anUi.AnScale.BeginAnimation([Windows.Media.ScaleTransform]::ScaleYProperty, $null)
+        $anUi.AnScale.ScaleX = 1; $anUi.AnScale.ScaleY = 1
+        foreach ($f in @(-6, 0), @(0, 500), @(2, $hold), @(10, ($hold + 450))) { [void]$mv.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame ([double]$f[0]), (& $kt $f[1]))) }
+    }
+    $anUi.AnMove.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, $mv)
+    Write-OvlLog "An: $($M.Kind) · $($M.Text) ($($M.Sub))"
 }
 
 function Format-Gold([double]$d) {
@@ -1158,12 +1249,22 @@ function Update-Game {
     if (((Get-Date) - $st.LiveTry).TotalMilliseconds -ge 900) {
         $st.LiveTry = Get-Date
         try { $gs = Invoke-Live '/liveclientdata/gamestats'; $st.GameTime = [double]$gs.gameTime; $st.GameMode = [string]$gs.gameMode } catch { $st.GameTime = -1 }
+        # Öldürme / ölüm anı: skor saniyede bir okunur, değiştiyse küçük animasyon
+        $st.AnNew = $null
+        if ($st.GameTime -ge 0 -and (Get-Ayar 'moments')) {
+            try {
+                if (-not $st.MeName) { $st.MeName = [string](Invoke-Live '/liveclientdata/activeplayername') }
+                $me = @(Invoke-Live '/liveclientdata/playerlist') | Where-Object { $_.riotId -eq $st.MeName -or $_.summonerName -eq $st.MeName } | Select-Object -First 1
+                if ($me) { $st.AnNew = Get-Moment ([int]$me.scores.kills) ([int]$me.scores.deaths) ([int]$me.scores.assists) }
+            } catch { }
+        }
     }
     if (Get-Ayar 'scout') { Update-Scout $g } elseif ($scWin.IsVisible) { $scWin.Hide() }
     if ($st.GameTime -lt 0 -or [OvlW32]::GetForegroundWindow() -ne $g -or [OvlW32]::IsIconic($g)) { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($skWin.IsVisible) { $skWin.Hide() }; Update-Tip $null $null; return }
     $r = New-Object OvlW32+RECT
     if (-not [OvlW32]::GetWindowRect($g, [ref]$r)) { return }
     if (Get-Ayar 'skillHint') { Update-SkillHint $r } elseif ($skWin.IsVisible) { $skWin.Hide() }
+    if ($st.AnNew) { Show-Moment $st.AnNew $r; $st.AnNew = $null }
     $geo = Get-MinimapGeom ($r.B - $r.T)
     $route = if (Get-Ayar 'minimapRoute') { Get-FreshRoute } else { $null }
     if ($route -and $st.RouteStage -gt 0) { Update-RouteProgress $route }
@@ -1225,6 +1326,7 @@ $timer.Add_Tick({
             if ($phase -eq 'ChampSelect') { $st.CsStart = (Get-Date).AddSeconds(-2); $st.Hidden = $false; $st.SelTime = [datetime]::MinValue; $st.LiveSide = ''; $st.MapKey = ''; $st.ItemAdv = $null; $st.MyCid = 0; $st.SkillOrder = ''; $st.SkLast = ''; Reset-Jungle; $st.RouteStage = 1; $st.P2Start = 0.0; $st.LastProg = 0.0; $st.MeName = '' }
             if ($phase -eq 'InProgress' -and -not $Demo -and (Get-Ayar 'scout')) { Start-Scout }
             $st.Queue = 0; $st.QueueTry = [datetime]::MinValue
+            $st.AnPrev = $null; $st.AnStreak = 0; $st.AnDeathN = 0; $st.AnNew = $null; if ($anWin.IsVisible) { $anWin.Hide() }
             $st.Phase = $phase
         }
         # Seçim kartı
@@ -1246,7 +1348,7 @@ $timer.Add_Tick({
             }
         } elseif ($win.IsVisible) { $win.Hide() }
         # Oyun içi harita rotası
-        if ($phase -eq 'InProgress') { Update-GameQueue; Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() }; if ($tipWin.IsVisible) { $tipWin.Hide() }; if ($augWin.IsVisible) { $augWin.Hide() } }
+        if ($phase -eq 'InProgress') { Update-GameQueue; Update-Game } else { if ($mapWin.IsVisible) { $mapWin.Hide() }; if ($scWin.IsVisible) { $scWin.Hide() }; if ($tipWin.IsVisible) { $tipWin.Hide() }; if ($augWin.IsVisible) { $augWin.Hide() }; if ($anWin.IsVisible) { $anWin.Hide() } }
     } catch { Write-OvlLog "Panel hatası: $($_.Exception.Message)" }
 })
 
@@ -1300,6 +1402,42 @@ if ($AdviceTest) {
         $bmp.Render($tCanvas)
         $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
         $fs = [IO.File]::Create($TabSnapshot); $enc.Save($fs); $fs.Close()
+    }
+    return
+}
+if ($MomentTest) {
+    $seq = @(0, 0, 0), @(1, 0, 0), @(1, 0, 1), @(2, 0, 1), @(3, 0, 1), @(4, 0, 1), @(5, 0, 1), @(5, 1, 1), @(6, 1, 1), @(8, 1, 1), @(9, 2, 1), @(9, 3, 1), @(9, 3, 1)
+    $out = @(); $shots = @{}
+    foreach ($q in $seq) {
+        $m = Get-Moment $q[0] $q[1] $q[2]
+        $out += ("{0}/{1}/{2} -> {3}" -f $q[0], $q[1], $q[2], $(if ($m) { "$($m.Kind): $($m.Text) [$($m.Sub)]" } else { '-' }))
+        if ($m -and -not $shots.ContainsKey($m.Kind)) { $shots[$m.Kind] = $m }
+    }
+    $out | Out-File (Join-Path $MomentTest 'an.txt') -Encoding utf8
+    foreach ($k in $shots.Keys) {
+        Set-MomentLook $shots[$k]; $anUi.AnRoot.Opacity = 1
+        $root = $anWin.Content
+        $root.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+        $root.Arrange((New-Object Windows.Rect 0, 0, $root.DesiredSize.Width, $root.DesiredSize.Height)); $root.UpdateLayout()
+        $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int][Math]::Ceiling($root.DesiredSize.Width)), ([int][Math]::Ceiling($root.DesiredSize.Height)), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+        $bmp.Render($root)
+        $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+        $fs = [IO.File]::Create((Join-Path $MomentTest "an-$k.png")); $enc.Save($fs); $fs.Close()
+    }
+    if ($Demo) {
+        # animasyonu ekranda gerçekten oynat (öldürme, sonra ölüm) ve hata çıkarsa yaz
+        $anUi.AnRoot.Opacity = 0
+        $R = [pscustomobject]@{ L = 0; T = 0; R = [Windows.SystemParameters]::PrimaryScreenWidth; B = [Windows.SystemParameters]::PrimaryScreenHeight }
+        $res = @()
+        try { Show-Moment $shots['kill'] $R; $res += "kill gösterildi, görünür: $($anWin.IsVisible)" } catch { $res += "kill HATA: $($_.Exception.Message)" }
+        $t = New-Object Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromMilliseconds(3200); $script:adim = 0
+        $t.Add_Tick({
+            $script:adim++
+            if ($script:adim -eq 1) { $script:res1 = "kill sonrası görünür: $($anWin.IsVisible)"; try { Show-Moment $shots['death'] $R; $script:res2 = 'death gösterildi' } catch { $script:res2 = "death HATA: $($_.Exception.Message)" } }
+            else { $t.Stop(); $script:res3 = "death sonrası görünür: $($anWin.IsVisible)"; [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() }
+        })
+        $t.Start(); [Windows.Threading.Dispatcher]::Run()
+        ($res + $script:res1 + $script:res2 + $script:res3) | Out-File (Join-Path $MomentTest 'an-canli.txt') -Encoding utf8
     }
     return
 }

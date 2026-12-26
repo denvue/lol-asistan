@@ -36,7 +36,7 @@ function Get-ChampTraits([hashtable]$Cred, [int]$Cid) {
     try {
         $c = Invoke-Lcu $Cred 'GET' "/lol-game-data/assets/v1/champions/$Cid.json"
         $t.Dmg = [string]$c.tacticalInfo.damageType; $t.Tags = @($c.roles); $t.Name = [string]$c.name; $t.Alias = [string]$c.alias
-    } catch { }
+    } catch { return $t }   # istemci hazır değilse saklama, sonraki sefer yeniden denenir
     $ChampTraits[$Cid] = $t
     $t
 }

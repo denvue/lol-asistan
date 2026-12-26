@@ -948,6 +948,7 @@ function Render-Settings {
                      @('minimapRoute', 'Orman rotası', 'Ormancıysan mini haritada ilk tur ve sonraki turlar; kestiğin kamp rotadan kalkar.'),
                      @('itemStrip', 'ŞİMDİ AL şeridi ve altın farkı', 'Mini haritanın üstünde alınacak parça ve koridor koridor altın farkı.'),
                      @('tips', 'Kısa ipuçları', 'Bir şey değişince haritanın üstünde 6 saniye görünür: altının yetti, plan değişti, bir rakip beslendi.'),
+                     @('moments', 'Öldürme ve ölüm anı', 'Öldürme aldığında gaz veren, öldüğünde dalga geçen 2-3 saniyelik küçük bir animasyon, ekranın üst ortasında. Ses çıkarmaz.'),
                      @('tabGold', 'Tab paneli', 'Tab''a basılı tutunca skor tablosunun yanında koridor koridor altın farkı, altında kendi KDA''n, minyonun ve katılımın.'),
                      @('skillHint', 'Beceri işareti', 'Seviye atlayınca hangi yeteneği geliştireceğin, yetenek çubuğunun üstünde.'))) { [void](Add-Kid $s2 (New-ToggleRow $k[0] $k[1] $k[2])) }
     [void](Add-Kid $b (New-Card $s2 '0,0,0,16' '24'))
