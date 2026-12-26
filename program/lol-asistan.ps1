@@ -92,7 +92,7 @@ function Test-Frontline([int]$Id) { $Champ.ContainsKey($Id) -and ($Champ[$Id].Ta
 # Rün isimleri (Türkçe) istemciden
 $PerkName = @{}; $PerkStyle = @{}   # rün id -> isim, rün id -> stil id
 function Initialize-Perks([hashtable]$Cred) {
-    if ($PerkName.Count) { return }
+    if ($PerkStyle.Count) { return }
     foreach ($p in (Invoke-Lcu $Cred 'GET' '/lol-perks/v1/perks'))  { $PerkName[[int]$p.id] = $p.name }
     foreach ($s in (Invoke-Lcu $Cred 'GET' '/lol-perks/v1/styles')) {
         $PerkName[[int]$s.id] = $s.name
@@ -629,11 +629,23 @@ while ($true) {
             $lastPhase = '__wait'; Start-Sleep -Seconds 5; continue
         }
         Write-Log "İstemci bulundu (port $($cred.Port))." 'Green'
-        try { Initialize-Champions $cred; Initialize-Perks $cred; Update-Profile $cred } catch { Write-Log "Profil okunamadı: $($_.Exception.Message)" 'DarkYellow' }
+        $tablesAt = [datetime]::MinValue; $tablesWarned = $false; $profileOk = $false
     }
 
     try { $phase = [string](Invoke-Lcu $cred 'GET' '/lol-gameflow/v1/gameflow-phase') }
     catch { Write-Log 'İstemciye ulaşılamadı, yeniden bağlanılıyor...' 'DarkYellow'; $cred = $null; $lastPhase = ''; Start-Sleep -Seconds 3; continue }
+
+    # Şampiyon ve rün isimleri: istemci yeni açılırken bu istekler hata verebilir. Tablolar dolana kadar 5 saniyede bir yeniden denenir.
+    if ((-not $Champ.Count -or -not $PerkStyle.Count) -and ((Get-Date) - $tablesAt).TotalSeconds -ge 5) {
+        $tablesAt = Get-Date
+        try { Initialize-Champions $cred } catch { if (-not $tablesWarned) { Write-Log "Şampiyon listesi henüz okunamadı, yeniden denenecek: $($_.Exception.Message)" 'DarkYellow' } }
+        try { Initialize-Perks $cred } catch { if (-not $tablesWarned) { Write-Log "Rün listesi henüz okunamadı, yeniden denenecek: $($_.Exception.Message)" 'DarkYellow' } }
+        if ($Champ.Count -and $PerkStyle.Count) {
+            if ($tablesWarned) { Write-Log 'Şampiyon ve rün listesi okundu.' 'Green' }
+            $csSig = ''; $runeFor = ''; $aramFor = ''   # seçim ortasında geldiyse kart, rün ve ARAM kurulumu yeniden yapılır
+        } else { $tablesWarned = $true }
+    }
+    if (-not $profileOk -and $Champ.Count) { $profileOk = $true; try { Update-Profile $cred } catch { Write-Log "Profil okunamadı: $($_.Exception.Message)" 'DarkYellow' } }
 
     if ($phase -ne $lastPhase) {
         $labels = @{ 'None' = 'Ana ekran'; 'Lobby' = 'Lobide'; 'Matchmaking' = 'Sırada (maç aranıyor)'; 'ReadyCheck' = 'Maç bulundu!'
@@ -700,9 +712,8 @@ while ($true) {
                         $ov = if ($plan -and $plan.runes) { @($plan.runes) } else { @() }
                         $key = "$($info.MyPick)|$($info.MyLane)|$($ov -join ',')"
                         if ($key -ne $runeFor) {
-                            $runeFor = $key
                             $why = if ($plan) { [string]$plan.runeWhy } else { '' }
-                            try { $runeText = Set-RunePage $cred $info.MyPick $info.MyLane $ov $why } catch { Write-Log "Rün sayfası kurulamadı: $($_.Exception.Message)" 'Red' }
+                            try { $runeText = Set-RunePage $cred $info.MyPick $info.MyLane $ov $why; if ($runeText) { $runeFor = $key } } catch { Write-Log "Rün sayfası kurulamadı: $($_.Exception.Message)" 'Red' }
                         }
                     }
                     if ($plan -and -not $NoItems -and (Get-Ayar 'itemSets')) {
