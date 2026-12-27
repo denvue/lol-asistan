@@ -159,7 +159,8 @@ function Get-ItemPlan([hashtable]$Cred, [int]$Cid, [string]$Lane, [object[]]$Ene
     $ownedFull = @($Owned | Where-Object { (Get-ItemGold $_) -ge 2200 -and -not ((Get-ItemFlags $_) -contains 'boots') })
     foreach ($o in $ownedFull) { $fl = Get-ItemFlags $o; if ($fl -contains 'antiheal') { $have.antiheal = $true }; if ($fl -contains 'armor') { $have.armor++ }; if ($fl -contains 'mr') { $have.mr++ } }
     foreach ($slot in 'item1', 'item2', 'item3', 'item4', 'item5') {
-        $rows = @($bd.items.$slot | Where-Object { -not ($chosen -contains [int]$_.id) -and -not ((Get-ItemFlags $_.id) -contains 'boots') -and $_.id -lt 9000 })
+        # Az oynananlarda sıra boş olabilir; eski veri dosyasında boş liste {} diye kayıtlı (id'siz tek satır gibi okunur)
+        $rows = @($bd.items.$slot | Where-Object { $_.id -and -not ($chosen -contains [int]$_.id) -and -not ((Get-ItemFlags $_.id) -contains 'boots') -and $_.id -lt 9000 })
         if (-not $rows.Count) { continue }
         $avg = ($rows | Measure-Object -Property wr -Average).Average
         $best = $null; $bestS = [double]::NegativeInfinity; $bestWhy = ''

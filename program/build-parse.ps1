@@ -37,13 +37,13 @@ function ConvertFrom-BuildPage([string]$Html) {
         n      = & $get 'n'
         avgWr  = & $get 'avgWr'
         items  = [ordered]@{}
-        boots  = Get-Rows (& $get 'boots') 8 0.3
+        boots  = @(Get-Rows (& $get 'boots') 8 0.3)
         start  = @((& $get 'startSet') | Select-Object -First 4 | ForEach-Object { $v = @($_); [ordered]@{ ids = @(([string]$v[0]).Split('_') | ForEach-Object { [int]$_ }); wr = $v[1]; pr = $v[2]; n = $v[3] } })
         skill  = @((& $get 'skillOrder') | Select-Object -First 2 | ForEach-Object { $v = @($_); [ordered]@{ prio = $v[0]; wr = $v[1]; pr = $v[2] } })
         spells = @((& $get 'spells') | Select-Object -First 2 | ForEach-Object { $v = @($_); [ordered]@{ ids = @(([string]$v[0]).Split('_') | ForEach-Object { [int]$_ }); wr = $v[1]; pr = $v[2] } })
         sets   = @()
     }
-    foreach ($k in 'item1', 'item2', 'item3', 'item4', 'item5') { $out.items[$k] = Get-Rows (& $get $k) }
+    foreach ($k in 'item1', 'item2', 'item3', 'item4', 'item5') { $out.items[$k] = @(Get-Rows (& $get $k)) }   # @(): boş sonuç JSON'a {} değil [] yazılsın
     foreach ($i in $sums | Select-Object -First 2) {
         $s = Resolve-Q $objs $i
         $out.sets += [ordered]@{
