@@ -503,6 +503,28 @@ function Show-Plan($Plan) {
     if ($Plan.skill) { Write-Host "   Beceri önceliği: $(([string]$Plan.skill).ToCharArray() -join ' > ')" }
 }
 
+# İstemci setleri oyuna Config\Champions\<Ad>\Recommended\RIOT_ItemSet_N.json olarak aktarır ve sıra puanını kendisi düşük yazar.
+# Başka uygulamaların her şampiyonda görünen "öncelikli" setleri (ör. Blitz, Config\Global) bu yüzden mağazada üste çıkar.
+# Aktarılan dosyada yalnız bizim setin sıra puanını yükseltir. İstemci dosyayı 1-2 sn gecikmeli yazıp puanı geri çektiği için
+# tek sefer yetmez: seçim ve oyun açılışı boyunca döngüden çağrılır. Dönen: set şu an listede önde mi.
+function Set-ItemSetFirst([hashtable]$Cred, [string]$Title, [string]$LolDir = '') {
+    if (-not $LolDir) { $LolDir = [string](Invoke-Lcu $Cred 'GET' '/data-store/v1/install-dir') }
+    $done = $false
+    foreach ($f in @(Get-ChildItem (Join-Path $LolDir 'Config\Champions') -Recurse -Filter 'RIOT_ItemSet_*.json' -File -ErrorAction SilentlyContinue)) {
+        try {
+            $t = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
+            if (($t | ConvertFrom-Json).title -ne $Title) { continue }
+            if ($t -notmatch '"priority":true,"sortrank":2000000000\b') {
+                $n = ([regex]'"sortrank":\s*-?\d+').Replace($t, '"priority":true,"sortrank":2000000000', 1)
+                if ($n -eq $t) { continue }
+                [IO.File]::WriteAllText($f.FullName, $n, (New-Object Text.UTF8Encoding $false))
+            }
+            $done = $true
+        } catch { }   # dosya o anda yazılıyor olabilir: bir sonraki turda
+    }
+    $done
+}
+
 function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     # Oyun içi mağazada "Ascendo: <şampiyon>" seti. Senin diğer setlerine dokunmaz.
     $blk = { param([string]$Title, $Ids) [ordered]@{ type = $Title; items = @(@($Ids) | Where-Object { $_ } | ForEach-Object { [ordered]@{ id = [string]$_; count = 1 } }) } }
@@ -538,7 +560,7 @@ function Set-ItemSet([hashtable]$Cred, [int]$Cid, $Plan) {
     $after = Invoke-Lcu $Cred 'GET' "/lol-item-sets/v1/item-sets/$sid/sets"
     $mine = @($after.itemSets | Where-Object { $_.title -eq $title })
     $others = @($after.itemSets | Where-Object { ([string]$_.title) -notmatch '^(Ascendo|Claude)' })
-    if ($mine.Count -and $others.Count -eq $keep.Count) { Write-Log "Eşya seti kuruldu: $title (mağazada 'Ascendo' setini seç)" 'Green'; return $true }
+    if ($mine.Count -and $others.Count -eq $keep.Count) { $script:itemTitle = $title; Write-Log "Eşya seti kuruldu: $title" 'Green'; return $true }
     Write-Log "Eşya seti doğrulanamadı (benim: $($mine.Count), diğer: $($others.Count)/$($keep.Count))" 'Red'
     $false
 }
@@ -619,7 +641,7 @@ $metaMsg = if ($Meta) { "yama $($Meta.patch), $($Meta.tier)" } else { 'YOK (meta
 Write-Log "Ascendo başladı. Meta verisi: $metaMsg. Durdurmak için Ctrl+C." 'Cyan'
 
 $cred = $null; $lastPhase = ''; $acceptedCount = 0
-$csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $aramFor = ''; $isAram = $false
+$csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $itemTitle = ''; $aramFor = ''; $isAram = $false
 
 while ($true) {
     if ($ParentPid -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { Write-Log 'Uygulama kapandı, asistan duruyor.'; break }
@@ -652,10 +674,15 @@ while ($true) {
         $labels = @{ 'None' = 'Ana ekran'; 'Lobby' = 'Lobide'; 'Matchmaking' = 'Sırada (maç aranıyor)'; 'ReadyCheck' = 'Maç bulundu!'
                      'ChampSelect' = 'Şampiyon seçimi'; 'InProgress' = 'Oyunda'; 'EndOfGame' = 'Oyun bitti' }
         Write-Log ("Durum: " + $(if ($labels.ContainsKey($phase)) { $labels[$phase] } else { $phase }))
-        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $aramFor = ''; $csQueue = 0; $isAram = Test-Aram $cred }
+        if ($phase -eq 'ChampSelect') { $csSig = ''; $csCore = ''; $banShown = ''; $runeFor = ''; $runeText = ''; $routeFor = ''; $itemFor = ''; $itemTitle = ''; $aramFor = ''; $csQueue = 0; $isAram = Test-Aram $cred }
+        if ($itemTitle -and $phase -eq 'InProgress') {
+            $first = $false; try { $first = Set-ItemSetFirst $cred $itemTitle } catch { }
+            if ($first) { Write-Log "Eşya seti mağaza listesinde ilk sırada: $itemTitle" 'Green' } else { Write-Log "Eşya seti öne alınamadı: mağazada '$itemTitle' setini seç" 'DarkYellow' }
+        }
         if ($phase -eq 'EndOfGame')   { try { Update-Profile $cred } catch { } }
         $lastPhase = $phase
     }
+    if ($itemTitle -and $phase -in 'ChampSelect', 'GameStart') { try { [void](Set-ItemSetFirst $cred $itemTitle) } catch { } }
 
     switch ($phase) {
         'ReadyCheck' {
