@@ -618,6 +618,7 @@ function Render-LiveSelect {
 
     # Seçtiğin şampiyon: kademe, kazanma, counter'lar (seçer seçmez, kilitlemeden de)
     $pickCid = [int]$sel['myPickId']
+    if ($pickCid -le 0 -and $sel['hover'] -and -not $sel['locked']) { $pickCid = [int]$sel['hover']['id'] }   # sıran gelmeden istemcide gösterdiğin şampiyon
     if ($pickCid -gt 0) { [void](Add-Kid $left (New-Card (New-PickCard $pickCid $lane ([bool]$sel['locked']) $qid $sel))) }
     if (($mode -in 'mayhem', 'aram') -and $pickCid -gt 0 -and @($sel['bench']).Count) { [void](Add-Kid $left (New-Card (New-BenchCard $pickCid @($sel['bench']) $(if ($mode -eq 'aram') { 'mayhem' } else { $mode })))) }
     if ($mode -eq 'arena' -and $sel['pickable']) { $arc = New-ArenaRecCard $sel; if ($arc) { [void](Add-Kid $left (New-Card $arc)) } }
@@ -930,7 +931,7 @@ function Render-Settings {
     [void](Add-Kid $s1 (New-Head 'Şampiyon Seçimi' '' '0,0,0,18'))
     foreach ($k in @(@('autoAccept', 'Otomatik kabul', 'Maç bulununca kabul eder.'),
                      @('autoRunes', 'Otomatik rün sayfası', 'Kilitleyince Master+ oyuncuların rün sayfasını, rakiplerine göre ayarlayıp kurar ("Claude: ..." adlı sayfa; diğer sayfalarına dokunmaz).'),
-                     @('itemSets', 'Eşya seti', 'Mağazaya maça göre eşya seti yazar ("Ascendo: ..." adlı set).'),
+                     @('itemSets', 'Eşya seti', 'Mağazaya maça göre eşya seti yazar ("Ascendo: ..." adlı set) ve listede ilk sıraya koyar.'),
                      @('selectCard', 'Seçim kartı', 'Seçim ekranında istemcinin üstünde ban ve şampiyon önerisi kartı.'),
                      @('autoLive', 'Seçimde Canlı sayfasını aç', 'Seçim başlayınca bu uygulamada Canlı sayfasına geçer.'),
                      @('beep', 'Sesli uyarı', 'Maç kabul edilince ve öneriler gelince kısa bip.'))) { [void](Add-Kid $s1 (New-ToggleRow $k[0] $k[1] $k[2])) }

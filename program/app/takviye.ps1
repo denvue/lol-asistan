@@ -251,7 +251,7 @@ function New-PickCard([int]$Cid, [string]$Lane, [bool]$Locked, [int]$Queue, $Sel
     $mid = New-Stack 'Vertical'; $mid.VerticalAlignment = 'Center'
     $nl = New-Stack 'Horizontal'
     [void](Add-Kid $nl (New-H (Get-CName $Cid) 24 $C.Text 'Black'))
-    [void](Add-Kid $nl (New-Chip $(if ($Locked) { 'Kilitli' } else { 'Seçili' }) $(if ($Locked) { '#14211E' } else { '#24211A' }) $(if ($Locked) { $C.Win } else { $C.Accent }) '12,2,0,0' 11))
+    [void](Add-Kid $nl (New-Chip $(if ($Locked) { 'Kilitli' } else { 'Gösteriyorsun' }) $(if ($Locked) { '#14211E' } else { '#24211A' }) $(if ($Locked) { $C.Win } else { $C.Accent }) '12,2,0,0' 11))
     [void](Add-Kid $mid $nl)
     if ($DD.Champ.ContainsKey($Cid)) {
         $cls = @($DD.Champ[$Cid].Tags | ForEach-Object { if ($ClassTr.ContainsKey([string]$_)) { $ClassTr[[string]$_] } else { [string]$_ } })
@@ -291,26 +291,32 @@ function New-PickCard([int]$Cid, [string]$Lane, [bool]$Locked, [int]$Queue, $Sel
                 [void](Add-Kid $card $r1)
             }
         }
+        if (-not $Locked -and $Sel) {   # banlanan ve takımında olan şampiyon karşına çıkamaz
+            $gone = @($Sel['banIds']) + @($(if ($Sel['allyIds']) { $Sel['allyIds'].Keys })) | Where-Object { $_ } | ForEach-Object { [int]$_ }
+            $mu = @($mu | Where-Object { $gone -notcontains $_.Cid })
+        }
         if ($mu.Count) {
             $cg = New-Grid @('*', '*') '0,16,0,0'
             $ci = 0
             foreach ($side in 'worst', 'best') {
                 $pick = if ($side -eq 'best') { @($mu | Sort-Object Wr -Descending | Select-Object -First 5) } else { @($mu | Sort-Object Wr | Select-Object -First 5) }
                 $cs = New-Stack 'Vertical' $(if ($ci -eq 0) { '0,0,12,0' } else { '12,0,0,0' })
-                [void](Add-Kid $cs (New-T $(if ($side -eq 'best') { 'Güçlü olduğu' } else { 'Zorlandığı (counter)' }) 12 $C.Sub 'SemiBold' '0,0,0,8'))
+                [void](Add-Kid $cs (New-T $(if ($side -eq 'best') { 'İyi eşleşmeler' } else { 'Kötü eşleşmeler' }) 12.5 $(if ($side -eq 'best') { $C.Win } else { $C.Loss }) 'SemiBold' '0,0,0,8'))
                 $wp = New-Wrapp
                 foreach ($m in $pick) {
-                    $t = New-Stack 'Vertical' '0,0,8,4'
-                    $ico = New-ChampIcon $m.Cid 38 '10' '0' "$(Get-CName $m.Cid): $(Format-Pct $m.Wr)"
+                    $t = New-Stack 'Vertical' '0,0,4,4'; $t.Width = 56
+                    $ico = New-ChampIcon $m.Cid 38 '10' '0' "$(Get-CName $m.Cid): $(Format-Pct $m.Wr)"; $ico.HorizontalAlignment = 'Center'
                     if ($enemyLane -eq $m.Cid -or ($Sel -and $Sel['enemyIds'] -and $Sel['enemyIds'].ContainsKey("$($m.Cid)"))) { $ico.BorderBrush = Get-Br $(if ($side -eq 'best') { $C.Win } else { $C.Loss }); $ico.BorderThickness = '2' }
                     [void](Add-Kid $t $ico)
                     $pc = New-T (Format-Pct $m.Wr 1) 10.5 (Get-WrColor $m.Wr) 'SemiBold' '0,2,0,0'; $pc.HorizontalAlignment = 'Center'; [void](Add-Kid $t $pc)
+                    $nm = New-T (Get-CName $m.Cid) 10 $C.Sub 'Normal' '0,1,0,0'; $nm.HorizontalAlignment = 'Center'; $nm.TextTrimming = 'CharacterEllipsis'; [void](Add-Kid $t $nm)
                     [void](Add-Kid $wp $t)
                 }
                 [void](Add-Kid $cs $wp); [void](Add-Cell $cg $cs $ci); $ci++
             }
             [void](Add-Kid $card $cg)
         }
+        else { [void](Add-Kid $card (New-Wrap 'Bu şampiyon için bu rolde yeterli karşılaşma verisi yok.' 12 $C.Muted '0,14,0,0')) }
         $more = New-Stack 'Horizontal' '0,8,0,0'; $more.Cursor = 'Hand'; $more.HorizontalAlignment = 'Left'; $more.Background = Get-Br '#00000000'
         [void](Add-Kid $more (New-T 'Tüm detaylar: rün, eşya, beceri' 12 $C.Accent 'SemiBold'))
         [void](Add-Kid $more (New-Glyph 'E76C' 10 $C.Accent '6,0,0,0'))
@@ -324,7 +330,7 @@ function New-PickCard([int]$Cid, [string]$Lane, [bool]$Locked, [int]$Queue, $Sel
         $hint.Tag = @{ Mode = $(if ($mode -eq 'arena') { 'arena' } else { 'mayhem' }) }
         $hint.Add_MouseLeftButtonUp({ $st.AugMode = [string]$this.Tag.Mode; Show-Page 'PageAugs' })
         [void](Add-Kid $card $hint)
-    }
+    } elseif ($mode -eq 'sr') { [void](Add-Kid $card (New-Wrap 'Bu şampiyon bu rolde çok az oynanıyor, karşılaşma verisi yok.' 12 $C.Muted '0,14,0,0')) }
     $card
 }
 
